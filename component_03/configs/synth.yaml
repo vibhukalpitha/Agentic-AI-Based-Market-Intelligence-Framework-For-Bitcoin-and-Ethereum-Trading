@@ -1,0 +1,5 @@
+status: proposal        # intensity and duration grids fixed in protocol S-R1 (S2)
+families: [F1_pump_dump, F2_wash, F3_rush_burst, F4_sweep, F5_contextual, F6_drift]
+optional_families: [F7_spoofing]
+intensities: [weak, medium, strong]
+days_per_split: {TRAIN: 60, DEV: 20, CAL: 20, TEST: 40}

@@ -1,0 +1,25 @@
+# The group .gitignore may ignore folders called data/ or models/. These two hold source code.
+!/src/c03/data/
+!/src/c03/data/**
+!/src/c03/models/
+!/src/c03/models/**
+
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# data, weights and databases never go to git
+*.parquet
+*.npz
+*.npy
+*.pt
+*.pkl
+*.joblib
+*.zip
+*.db
+*.sqlite*

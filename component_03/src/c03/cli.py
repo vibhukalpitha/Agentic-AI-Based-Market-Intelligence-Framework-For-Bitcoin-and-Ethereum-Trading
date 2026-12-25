@@ -1,0 +1,55 @@
+"""Command line entry point: python -m c03 <command>."""
+import argparse
+import subprocess
+import sys
+
+from c03 import __version__
+from c03.common import config, paths
+from c03.common.hashing import sha256_config
+
+
+def cmd_info(_):
+    print(f"c03 {__version__}  python {sys.version.split()[0]}")
+    print(f"configs: {paths.config_dir()}")
+    for name, cfg in config.load_all().items():
+        print(f"  {name:<9} {cfg['status']:<9} sha256 {sha256_config(cfg)[:12]}")
+    print(f"data:    {paths.data_dir()}")
+    print(f"models:  {paths.models_dir()}")
+    return 0
+
+
+def cmd_test(a):
+    return subprocess.call([sys.executable, "-m", "pytest", *a.pytest_args], cwd=paths.COMPONENT_ROOT)
+
+
+def cmd_pack_1m(a):
+    from c03.data.pack import pack_1m
+    n, size = pack_1m(a.store or paths.data_dir() / "barstore_v2", a.out or paths.data_dir() / "bars_1m.zip")
+    print(f"packed {n} files, {size / 1e9:.2f} GB")
+    return 0
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    paths.load_env_file()
+    try:
+        if argv[:1] == ["barstore"]:
+            from c03.data import barstore
+            return barstore.main(argv[1:])
+        ap = argparse.ArgumentParser(prog="c03", description="C03 IntegritySense")
+        sub = ap.add_subparsers(dest="cmd", required=True)
+        sub.add_parser("info", help="show configs and folders").set_defaults(fn=cmd_info)
+        sub.add_parser("test", help="run the tests; extra options go to pytest").set_defaults(fn=cmd_test)
+        sub.add_parser("barstore", help="build and verify the Bar Store: day, run, check, verify")
+        p = sub.add_parser("pack-1m", help="zip bars_1m for the one laptop download")
+        p.add_argument("--store")
+        p.add_argument("--out")
+        p.set_defaults(fn=cmd_pack_1m)
+        a, extra = ap.parse_known_args(argv)
+        if extra and a.cmd != "test":
+            ap.error(f"unknown arguments: {' '.join(extra)}")
+        a.pytest_args = extra
+        return a.fn(a)
+    except (paths.SettingError, FileNotFoundError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1

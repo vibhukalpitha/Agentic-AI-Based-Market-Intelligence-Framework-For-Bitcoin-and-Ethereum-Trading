@@ -1,0 +1,5 @@
+status: proposal        # fixed in protocol R1 (S7)
+baseline: {length_minutes_candidates: [10, 15, 30], buffer_minutes: 5}
+recovery: {tolerance: 0.20, k_minutes: 3, horizon_minutes: 120}
+sensitivity: {tolerance: [0.10, 0.30], k_minutes: [1, 5]}
+impact_level_percentiles: {medium: 50, high: 90}

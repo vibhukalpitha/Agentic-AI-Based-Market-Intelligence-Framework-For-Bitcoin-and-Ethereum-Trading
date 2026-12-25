@@ -1,0 +1,10 @@
+status: proposal        # frozen in S1, before any model sees data
+splits:                 # both dates are included
+  TRAIN: {start: "2021-11-08", end: "2024-06-30"}
+  DEV: {start: "2024-07-01", end: "2025-03-31"}
+  CAL: {start: "2025-04-01", end: "2025-09-30"}
+  TEST: {start: "2025-10-01", end: "2026-11-30"}
+  LIVE_T: {start: "2026-12-01", end: null}
+embargo_days: 1
+burn_in_days: 7
+freeze_date: "2027-01-30"

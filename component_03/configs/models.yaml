@@ -1,0 +1,6 @@
+status: proposal        # fixed in protocol M1 (S3)
+window_minutes: {primary: 15, dev_candidates: [10, 15, 30]}
+seeds: [0, 1, 2]
+detectors: [autoencoder, xgboost, transformer]
+transformer: {layers: 2, heads: 4}
+baselines: [rolling_zscore_max, isolation_forest, best_single_detector, one_liner]

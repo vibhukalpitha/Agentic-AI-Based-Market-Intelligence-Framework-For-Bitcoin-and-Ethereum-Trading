@@ -1,0 +1,9 @@
+status: proposal        # exact feature list frozen in S2
+groups:
+  trade_flow: Trade flow
+  volume_rush: Volume and rush orders
+  price_move: Price move
+  book_depth: Order-book depth
+  book_activity: Order-book activity
+l2_groups: [book_depth, book_activity]
+normalisation: {method: robust_median_mad, window_days: 7, causal: true}

@@ -1,0 +1,9 @@
+status: proposal        # contract v1.0 is a draft until the team confirms it
+contract_version: "1.0"
+port: 8003
+rest_prefix: /api/c03
+websocket_path: /ws/c03/stream
+states: [NORMAL, WATCH, ALERT, NO_DATA]
+routes: [/health, /status, /bars, /windows, /alerts, /day, /reliability, /explain, /similar, /model-info,
+         /replay/start, /replay/stop, /replay/status, /impact, /impact/summary]
+database: {backend: sqlite, table_prefix: c03_}

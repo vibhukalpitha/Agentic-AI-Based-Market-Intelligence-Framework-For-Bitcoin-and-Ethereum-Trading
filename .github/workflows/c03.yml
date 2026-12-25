@@ -1,0 +1,28 @@
+name: c03
+on:
+  push:
+    paths: ["component_03/**", ".github/workflows/c03.yml"]
+  pull_request:
+    paths: ["component_03/**", ".github/workflows/c03.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: component_03
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]"
+      - if: runner.os == 'Linux'
+        run: make test
+      - if: runner.os == 'Windows'
+        run: python -m c03 test

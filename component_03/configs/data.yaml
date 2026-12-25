@@ -1,0 +1,10 @@
+status: active          # active = used now; proposal = values are fixed in the stage named below
+symbols: [BTCUSDT, ETHUSDT]
+bar_store:
+  schema: bar_store_v2
+  start: "2021-11-01"
+  large_trade_tiers: {BTCUSDT: [0.1, 0.5, 1.0], ETHUSDT: [2.0, 10.0, 20.0]}
+l2:
+  source: CryptoHFTData
+  start: "2025-06-28"
+laptop_download_budget_gb: 3

@@ -1,0 +1,8 @@
+status: proposal        # levels set by the pre-registered alert-burden rule (S4)
+reference_days: 7
+p_levels: {watch: 0.01, alert: 0.003}
+episode_gap_minutes: {dev_candidates: [3, 5, 10]}
+alert_budget_per_day: {primary: 2, others: [1, 4]}
+display_score:          # author decision 2026-12-25: log scale; formula fixed in the S4 protocol
+  scale: log
+  colour_bands: {alert_below: 40, watch_below: 70}
