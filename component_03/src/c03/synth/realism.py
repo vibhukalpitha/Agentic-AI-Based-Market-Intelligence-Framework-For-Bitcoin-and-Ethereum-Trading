@@ -41,22 +41,22 @@ def changed_minutes(original, injected, events):
     return int((~np.isclose(a, b, rtol=1e-12, atol=0, equal_nan=True)).any(axis=1).sum()), int(free.sum())
 
 
-def separability(real, other, seed=0, n_boot=2000):
-    """Out-of-fold AUC of real vs other, for two classifiers, with a bootstrap interval."""
+def separability(real, other, seed=0, n_boot=2000, groups=None):
+    """Out-of-fold AUC of real vs other, for two classifiers, with a bootstrap interval. Rows of one group share a fold."""
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import roc_auc_score
-    from sklearn.model_selection import StratifiedKFold, cross_val_predict
+    from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold, cross_val_predict
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
     if min(len(real), len(other)) < 10:
         return {"n_real": len(real), "n_other": len(other), "note": "too few events"}
     x, y = np.vstack([real, other]), np.r_[np.ones(len(real), int), np.zeros(len(other), int)]
-    folds, rng, out = StratifiedKFold(5, shuffle=True, random_state=seed), np.random.default_rng(seed), {"n_real": len(real), "n_other": len(other)}
+    folds, rng, out = (StratifiedKFold if groups is None else StratifiedGroupKFold)(5, shuffle=True, random_state=seed), np.random.default_rng(seed), {"n_real": len(real), "n_other": len(other)}
     models = {"random_forest": RandomForestClassifier(300, random_state=seed, class_weight="balanced"),
               "logistic": make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", max_iter=2000))}
     for name, model in models.items():
-        p = cross_val_predict(model, x, y, cv=folds, method="predict_proba")[:, 1]
+        p = cross_val_predict(model, x, y, groups=groups, cv=folds, method="predict_proba")[:, 1]
         boot = []
         for _ in range(n_boot):
             i = rng.integers(0, len(y), len(y))
@@ -71,7 +71,7 @@ def profile_correlation(real, other):
     return round(float(a.corr(b)), 3)
 
 
-def report(real_calibration, real, synthetic, normal, changed, checked):
+def report(real_calibration, real, synthetic, normal, changed, checked, controls=None):
     """All numbers and verdicts of the protocol. `synthetic` maps version -> fingerprints."""
     out = {"protocol": "S-R1", "reference": {"real_calibration_vs_real": separability(real, real_calibration)}, "versions": {}}
     for v, s in synthetic.items():
@@ -81,5 +81,9 @@ def report(real_calibration, real, synthetic, normal, changed, checked):
                               "synthetic_vs_normal": separability(s, normal[v]),
                               "H-SR1": sep["random_forest"]["auc"] <= 0.80 if "random_forest" in sep else None,      # None = not enough events
                               "H-SR2": rho >= 0.6 if rho is not None else None}
-    out["H-SR3"] = {"pass": changed == 0 and checked > 0, "minutes_checked": checked, "minutes_changed": changed}
+    for v, (pairs_real, pairs_control, coins) in (controls or {}).items():
+        sep = separability(pairs_real, pairs_control, groups=np.r_[coins, coins])
+        out["versions"][v]["same_coin_real_vs_synthetic"] = sep
+        out["versions"][v]["H-SR1c"] = sep["random_forest"]["auc"] <= 0.80 if "random_forest" in sep else None
+    out["H-SR3"] = {"pass": changed == 0 if checked else None, "minutes_checked": checked, "minutes_changed": changed}
     return out

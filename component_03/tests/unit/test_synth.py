@@ -5,8 +5,9 @@ import pandas as pd
 import pytest
 
 from c03.common import config
+from c03.common.hashing import sha256_config
 from c03.data import barstore
-from c03.synth import injectors, plan, pumps, realism
+from c03.synth import injectors, plan, pump_model, pumps, realism
 from conftest import DATE, DAY0_MS
 
 
@@ -25,13 +26,30 @@ def trades():
                          "time": np.sort(DAY0_MS + np.minimum(rng.beta(2, 2, n) * 86_400_000, 86_399_999).astype(np.int64)), "is_buyer_maker": rng.random(n) < 0.5})
 
 
+def fake_pump(seed, announced=700):
+    """A quiet coin with a pump: price jumps 20% in half a minute, then gives most of it back."""
+    rng = np.random.default_rng(seed)
+    quiet = np.sort(rng.integers(0, 86_400_000, 3000))
+    busy = np.sort(announced * 60_000 + (rng.exponential(0.25, 2000) % 1 * 240_000).astype(int))
+    x = (busy - announced * 60_000) / 240_000
+    price = np.r_[np.full(3000, 1.0) + rng.normal(0, 1e-3, 3000), 1 + 0.2 * np.minimum(x / 0.1, 1) * (1 - 0.7 * np.clip((x - 0.1) / 0.9, 0, 1))]
+    t = pd.DataFrame({"time": np.r_[quiet, busy] + DAY0_MS, "price": price, "qty": np.round(rng.lognormal(0, 1, 5000), 2) + 0.01, "is_buyer_maker": rng.random(5000) < 0.4})
+    return t.sort_values("time", kind="stable").assign(id=np.arange(5000), quote_qty=lambda d: d.price * d.qty).reset_index(drop=True)
+
+
+@pytest.fixture(scope="module")
+def model():
+    made = [pump_model.make_template(fake_pump(k), DATE, 700) for k in range(6)]
+    return pump_model.PumpModel(pd.concat([m[0].assign(template=k) for k, m in enumerate(made)]), pd.DataFrame([{"template": k, **m[1]} for k, m in enumerate(made)]))
+
+
 def one_event(family, level="strong", version="A", start=600, seed=1):
     return pd.DataFrame([{"event_id": "x", "split": "TRAIN", "symbol": "BTCUSDT", "date": DATE, "version": version, "family": family, "level": level,
                           "start_minute": start, "seed": [seed]}])
 
 
-def run(trades, family, **kw):
-    mixed, events = injectors.inject(trades, DATE, "BTCUSDT", one_event(family, **kw))
+def run(trades, family, model=None, **kw):
+    mixed, events = injectors.inject(trades, DATE, "BTCUSDT", one_event(family, **kw), model)
     return mixed, events.iloc[0], barstore.compute_bars(mixed, DATE, "BTCUSDT")[0]
 
 
@@ -57,23 +75,24 @@ def test_plan_is_balanced_and_events_keep_their_distance(full_plan):
 
 @pytest.mark.parametrize("version", ["A", "B"])
 @pytest.mark.parametrize("family", list(injectors.FAMILIES))
-def test_only_the_event_and_its_tail_change(trades, family, version):
+def test_only_the_event_and_its_tail_change(trades, model, family, version):
     original = barstore.compute_bars(trades, DATE, "BTCUSDT")[0]
-    mixed, event, minute = run(trades, family, version=version)
+    mixed, event, minute = run(trades, family, model, version=version)
     assert realism.changed_minutes(original, minute, pd.DataFrame([event])) == (0, 1440 - (event.affected_until - event.start_minute))
     assert len(mixed) == len(trades) + event.added_trades and (mixed.qty > 0).all()
     assert mixed.time.is_monotonic_increasing and (np.diff(mixed.id) == 1).all()
     inside = slice(event.start_minute, event.end_minute - 1)
     assert minute.loc[inside, "n_trades"].sum() > original.loc[inside, "n_trades"].sum()
-    again, _ = injectors.inject(trades, DATE, "BTCUSDT", one_event(family, version=version))
+    again, _ = injectors.inject(trades, DATE, "BTCUSDT", one_event(family, version=version), model)
     pd.testing.assert_frame_equal(mixed, again)
 
 
-def test_families_leave_their_own_signature(trades):
+def test_families_leave_their_own_signature(trades, model):
     normal = barstore.compute_bars(trades, DATE, "BTCUSDT")[0]
-    _, e, m = run(trades, "F1_pump_dump")
+    _, e, m = run(trades, "F1_pump_dump", model)
     top = m.high[e.start_minute:e.end_minute].max() / normal.close[e.start_minute - 1]
     assert np.log(top) == pytest.approx(e.price_move, rel=0.15) and e.price_move > 0
+    assert e.price_move == pytest.approx(65.4 * injectors.Day(trades, DATE, "BTCUSDT").sigma, rel=0.05)      # the level's price z
     _, e, m = run(trades, "F2_wash")
     w = m.loc[e.start_minute:e.end_minute - 1]
     assert abs(w.signed_volume.sum()) < 0.1 * w.volume.sum() and w.same_qty_share.mean() > normal.same_qty_share.mean()
@@ -94,8 +113,8 @@ def test_wash_sizes_are_never_round(trades):
 
 
 @pytest.mark.parametrize("family", list(injectors.FAMILIES))
-def test_stronger_level_means_more_activity(trades, family):
-    moves = [run(trades, family, level=lv, seed=4)[1] for lv in ("weak", "medium", "strong")]
+def test_stronger_level_means_more_activity(trades, model, family):
+    moves = [run(trades, family, model, level=lv, seed=4)[1] for lv in ("weak", "medium", "strong")]
     size = [m.added_trades if family == "F3_rush_burst" else m.volume_multiple for m in moves]
     assert size[0] < size[1] < size[2]
 
@@ -124,3 +143,34 @@ def test_separability_knows_same_from_different():
     a, b = rng.normal(size=(60, 5)), rng.normal(size=(60, 5))
     assert realism.separability(a, b, n_boot=50)["random_forest"]["auc"] < 0.7
     assert realism.separability(a, b + 3, n_boot=50)["random_forest"]["auc"] > 0.95
+
+
+def test_template_describes_the_pump(model):
+    s = model.summary.iloc[0]
+    assert s.gain == pytest.approx(np.log(1.2), abs=0.02) and 2 <= s.minutes <= pump_model.MAX_MINUTES
+    assert model.tapes[0].t.min() >= 0 and model.tapes[0].t.max() < s.minutes * pump_model.MIN
+
+
+def test_versions_a_and_b_differ_and_repeat(model):
+    a, b, b2 = (model.draw(v, np.random.default_rng(3), None) for v in "ABB")
+    assert len(a[0]) != len(b[0]) and np.array_equal(b[1], b2[1])
+    assert (np.diff(b[0]) >= 0).all() and abs(np.max(b[1]) - 1) < 0.6
+
+
+@pytest.mark.parametrize("n", [40, 2000, 9000])
+def test_resampling_changes_the_count_not_the_shape(model, n):
+    tape = model.draw("A", np.random.default_rng(0), None)[:4]
+    t, lp, zq, buy = pump_model.resample(tape, n, np.random.default_rng(1))
+    assert abs(len(t) - n) <= 5 and (np.diff(t) >= 0).all() and t.max() <= tape[0].max()
+    assert np.median(t) == pytest.approx(np.median(tape[0]), rel=0.5) and buy.mean() == pytest.approx(tape[3].mean(), abs=0.25)
+
+
+def test_natural_strength_works_on_a_small_coin(model):
+    coin = fake_pump(99, announced=200)
+    mixed, e = injectors.inject(coin, DATE, "XYZBTC", one_event("F1_pump_dump", level="natural"), model)
+    assert e.added_trades[0] > 0 and np.isfinite(mixed.qty).all() and np.allclose(mixed.qty * 100, np.rint(mixed.qty * 100))
+
+
+def test_plan_did_not_move_with_the_repair(full_plan):
+    """Repair round 1 changed how F1 looks, not where any event is."""
+    assert sha256_config(full_plan.to_dict("list")).startswith("b1796f728d69")

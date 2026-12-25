@@ -65,5 +65,6 @@ def measure(trades, announced):
     top = window["price"].idxmax()
     gain = np.log(window["price"].loc[top] / pre["close"].iloc[-1])
     up = window.loc[:top]
-    return {"volume_z": z("v", 0.1), "trades_z": z("n", 0.3), "price_z": gain / np.log(close).diff().std(),
+    return {"volume_z": z("v", 0.1), "trades_z": z("n", 0.3), "volume_multiple": near["v"].max() / pre["v"].median(),
+            "trades_multiple": near["n"].max() / pre["n"].median(), "price_z": gain / np.log(close).diff().std(),
             "buy_share_up": up.loc[~up["is_buyer_maker"], "quote_qty"].sum() / up["quote_qty"].sum()}

@@ -19,7 +19,7 @@ def split_days(name, exclude=()):
 
 
 def longest(family, spec):
-    return 2 * max(spec["up_minutes"]) if family == "F1_pump_dump" else max(spec.get("minutes", [1]))
+    return 8 if family == "F1_pump_dump" else max(spec.get("minutes", [1]))      # keeps the frozen event places
 
 
 def build_plan(exclude=("2023-03-24",)):

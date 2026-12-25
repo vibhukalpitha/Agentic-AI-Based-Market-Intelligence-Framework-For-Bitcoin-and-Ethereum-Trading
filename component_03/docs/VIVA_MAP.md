@@ -6,7 +6,8 @@
 | What does each column mean? | `docs/DATA_DICTIONARY.md` | `test_columns_match_dictionary` |
 | Where are the settings? | `configs/`, `src/c03/common/config.py` | `tests/unit/test_config.py` |
 | How are synthetic events made? | `src/c03/synth/injectors.py`, `configs/synth.yaml` | `tests/unit/test_synth.py` |
-| Where do the pump sizes come from? | `src/c03/synth/pumps.py` `measure` | calibration table in `results/S2.md` |
+| How is a pump-and-dump event made? | `src/c03/synth/pump_model.py` | `test_template_describes_the_pump`, protocol S-R1 repair round 1 |
+| Where do the pump sizes come from? | `src/c03/synth/pumps.py` `measure` | `python -m c03 synth calibrate`, table in `results/S2.md` |
 | How are features computed and scaled? | `src/c03/features/` | `tests/unit/test_features.py` (slow reference) |
 | Can a feature see the future? | `features/normalise.py` | `tests/leakage/test_no_future.py` |
 | Why was this choice made? | `docs/DECISIONS.md` | |

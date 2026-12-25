@@ -1,4 +1,5 @@
-status: frozen          # frozen 2026-12-25 with protocol S-R1, before any realism result
+status: frozen          # frozen 2026-12-25 with protocol S-R1; F1 changed once, repair round 1 (see the protocol)
+repair_round: 1
 seed: 20261225
 versions: [A, B]        # two independent ways to draw arrival times and sizes (train on A, test on B)
 levels: [weak, medium, strong]
@@ -13,14 +14,11 @@ lot: {BTCUSDT: 0.00001, ETHUSDT: 0.0001}
 
 # z = robust z-score of log(per-minute volume or trade count) within the day; price_z = move / std of 1-minute returns
 families:
-  F1_pump_dump:         # anchor: 147 real Binance pumps (Sapienza data, before 2019-07-01), see calibration below
+  F1_pump_dump:         # anchor: 147 real Binance pumps (Sapienza data, before 2019-07-01), repair round 1 of S-R1
     anchor: measured
-    volume_z: {weak: 1.46, medium: 2.92, strong: 3.89}       # half of q10 (harder than real), q10, q50
-    trades_z: {weak: 2.04, medium: 4.09, strong: 5.79}
+    trades_z: {weak: 2.04, medium: 4.09, strong: 5.79}       # half of q10 (harder than real), q10, q50
     price_z: {weak: 9.5, medium: 19.1, strong: 65.4}
-    up_minutes: [1, 2, 4]
-    buy_share_up: [0.61, 0.69, 0.77]                         # q25, q50, q75
-    retrace: [0.51, 0.72, 0.92]
+    # arrival times, price path, sides and sizes: see src/c03/synth/pump_model.py
   F2_wash:              # anchor: Cong et al. 2023, wash sizes do not cluster at round numbers; no net price move
     anchor: published_signature
     volume_z: {weak: 1.0, medium: 2.0, strong: 3.0}

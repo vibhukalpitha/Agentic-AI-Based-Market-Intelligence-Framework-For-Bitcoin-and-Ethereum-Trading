@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from c03.common import config
+from c03.synth.pump_model import resample
 
 MS = 1_000              # all times inside this module are microseconds after midnight
 MIN = 60_000 * MS
@@ -101,16 +102,23 @@ def _ramp(day, ev, minutes, weights, n_peak, v_peak, p_buy, rng):
     return np.concatenate(ts), np.concatenate(qs), np.concatenate(bs)
 
 
-# ------------------------------------------------------------------ families: (t, qty, buy, price path, minutes)
+# ------------------------------------------------------------------ families: (t, qty, buy, price path, minutes[, own price move])
 def _pump(day, ev, s, cfg, rng):
-    up = int(rng.choice(s["up_minutes"]))
-    share, back = rng.choice(s["buy_share_up"]), rng.choice(s["retrace"])
-    n = max(_target(day.n_med, day.n_mad, s["trades_z"][ev.level], cfg["max_multiple"]) - np.exp(day.n_med), 1)
-    v = max(_target(day.v_med, day.v_mad, s["volume_z"][ev.level], cfg["max_multiple"]) - np.exp(day.v_med), 0)
-    w = np.r_[np.arange(1, up + 1) / up, np.arange(up, 0, -1) / (up + 1)]
-    t, q, b = _ramp(day, ev, ev.start + np.arange(2 * up), w, n, v, [share] * up + [1 - share] * up, rng)
-    top = s["price_z"][ev.level] * day.sigma
-    return t, q, b, [(0, 0), (up, top), (2 * up, top * (1 - back))], 2 * up
+    """See pump_model.py. The level sets price and trade-count z; `natural` keeps the strength of a real pump.
+
+    Volume is not set apart: it follows from the trade count and the sizes, as in a real market.
+    """
+    strength = None if ev.level == "natural" else {k: s[k][ev.level] for k in ("price_z", "trades_z")}
+    *tape, minutes, z = ev.pump_model.draw(ev.version, rng, strength)
+    cap_n, cap_v = ev.pump_model.largest if ev.level == "natural" else (cfg["max_multiple"],) * 2
+    peak = np.bincount(tape[0] // MIN).max()
+    n_peak = max(_target(day.n_med, day.n_mad, z["trades_z"], cap_n) - np.exp(day.n_med), 5)
+    t, lp, zq, buy = resample(tape, max(int(round(len(tape[0]) * n_peak / peak)), 10), rng)
+    q = np.exp(day.logq[0] + day.logq[1] * zq)
+    q *= min(1.0, cap_v * np.exp(day.v_med) / np.bincount(t // MIN, weights=q).max())
+    move = lp * z["price_z"] * day.sigma
+    last = np.r_[np.flatnonzero(np.diff(t)), len(t) - 1]                          # one price per instant for the real trades
+    return ev.start * MIN + t, q, buy, [(0, 0), *zip(t[last] / MIN + 1e-7, move[last])], minutes, move
 
 
 def _wash(day, ev, s, cfg, rng):
@@ -188,8 +196,14 @@ def _drift(day, ev, s, cfg, rng):
 FAMILIES = {"F1_pump_dump": _pump, "F2_wash": _wash, "F3_rush_burst": _burst, "F4_sweep": _sweep, "F5_contextual": _contextual, "F6_drift": _drift}
 
 
+def infer_lot(qty):
+    """Smallest step of the trade sizes of a coin."""
+    return next((10.0 ** -k for k in range(8) if np.allclose(qty * 10**k, np.rint(qty * 10**k), atol=1e-6)), 1e-8)
+
+
 class Event:
-    def __init__(self, row, start):
+    def __init__(self, row, start, pump_model):
+        self.pump_model = pump_model
         self.version, self.family, self.level, self.start = row.version, row.family, row.level, int(start)
 
 
@@ -203,18 +217,20 @@ def _quiet_start(day, row, spec, cfg):
     return int(starts[np.argmin(c[starts + d] - c[starts])])
 
 
-def inject(trades, date, symbol, plan):
+def inject(trades, date, symbol, plan, pump_model=None):
     """All planned events of one day and one version. Returns (trades with events, event table)."""
     cfg, day = config.load("synth"), Day(trades, date, symbol)
+    tick = cfg["tick"] if symbol in cfg["lot"] else 1e-8           # altcoins are priced in BTC
     shift = np.zeros(len(day.t))
     new, table = [], []
     for row in plan.itertuples():
         spec, rng = cfg["families"][row.family], np.random.default_rng(row.seed)
         start = _quiet_start(day, row, spec, cfg) if row.family == "F5_contextual" else row.start_minute
-        ev = Event(row, start)
-        t, q, buy, path, minutes = FAMILIES[row.family](day, ev, spec, cfg, rng)
+        ev = Event(row, start, pump_model)
+        lot = cfg["lot"].get(symbol) or infer_lot(day.qty)
+        t, q, buy, path, minutes, *own = FAMILIES[row.family](day, ev, spec, cfg, rng)
         t = t // day.unit * day.unit
-        q = np.maximum(np.rint(q / cfg["lot"][symbol]), 1) * cfg["lot"][symbol]
+        q = np.maximum(np.rint(q / lot), 1) * lot
         move, affected = np.zeros(len(t)), minutes
         if path:
             x, y = np.array(path, float).T
@@ -222,8 +238,8 @@ def inject(trades, date, symbol, plan):
             x, y = np.r_[x, affected], np.r_[y, 0.0]
             curve = lambda us: np.interp(us / MIN - start, x, y, left=0.0, right=0.0)
             shift += curve(day.t)
-            move = curve(t)
-        price = day.price_at(t) * np.exp(move) + np.where(buy, 0.5, -0.5) * cfg["tick"]
+            move = own[0] if own else curve(t)
+        price = day.price_at(t) * np.exp(move) + (0 if own else np.where(buy, 0.5, -0.5) * tick)
         new.append(pd.DataFrame({"t": t, "price": price, "qty": q, "buy": buy}))
         table.append({"event_id": row.event_id, "split": row.split, "symbol": symbol, "date": date, "version": row.version, "family": row.family,
                       "level": row.level, "start_minute": start, "end_minute": start + minutes, "affected_until": min(start + affected, 1440),
@@ -232,7 +248,7 @@ def inject(trades, date, symbol, plan):
     real = pd.DataFrame({"t": day.t, "price": np.where(shift != 0, day.price * np.exp(shift), day.price), "qty": day.qty, "buy": day.buy,
                          "quote": np.where(shift != 0, np.nan, day.quote)})      # untouched trades keep every field
     allt = pd.concat([real, *new], ignore_index=True).sort_values("t", kind="stable")
-    price = np.round(allt.price.to_numpy() / cfg["tick"]) * cfg["tick"]
+    price = np.round(allt.price.to_numpy() / tick) * tick
     price = np.round(price, 8)
     qty = np.round(allt.qty.to_numpy(), 8)
     quote = allt.quote.to_numpy()

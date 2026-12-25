@@ -1,8 +1,10 @@
-"""Commands of S2: python -m c03 synth <plan | days | pumps | realism | pack>.
+"""Commands of S2: python -m c03 synth <calibrate | plan | days | pumps | controls | realism | pack>.
 
+  calibrate  measure the real pumps of the calibration period and save them as templates for F1
   plan     show how many events each split gets
   days     download the chosen days, add events (versions A and B), rebuild their minutes
   pumps    download the real pump events before 2020 with 7 days of history, build their minutes
+  controls inject F1 into the same coins one day before each real pump (hypothesis H-SR1c)
   realism  protocol S-R1, writes realism_S-R1.json
   pack     one zip for the laptop
 """
@@ -21,7 +23,7 @@ from c03.common import config, downloads, paths
 from c03.common import logging as c03_logging
 from c03.common.hashing import sha256_config
 from c03.data import barstore, pack
-from c03.synth import injectors, plan, pumps, realism
+from c03.synth import injectors, plan, pump_model, pumps, realism
 
 log = logging.getLogger("c03.synth")
 
@@ -44,6 +46,41 @@ def _prefetch(items, fetch, workers):
             yield first, f.result()
 
 
+def cmd_calibrate(a):
+    events = [e for e in pumps.load_events().itertuples() if e.period == "calibration"][:a.limit]
+    if not downloads.allowed(f"{len(events)} event days", len(events) * 0.2 / 1000, a.allow_download):
+        return 3
+    raw, rows, tapes, summary = os.path.join(a.raw_dir or a.root, barstore.RAW_SUBDIR), [], [], []
+    os.makedirs(raw, exist_ok=True)
+    for i, (e, days) in enumerate(_prefetch(events, lambda e: _fetch_pump(raw, e, last=0, first=0), 8)):
+        if days is None:
+            continue
+        found = pumps.measure(days[e.date], e.announced_minute)
+        template = pump_model.make_template(days[e.date], e.date, e.announced_minute)
+        if found:
+            rows.append(found)
+        if template:
+            tapes.append(template[0].assign(template=i))
+            summary.append({"template": i, "pair": e.pair, "date": e.date, **template[1]})
+    barstore.write_parquet_atomic(pd.concat(tapes, ignore_index=True), str(a.root / "pump_tapes.parquet"), {"period": "calibration"})
+    barstore.write_parquet_atomic(pd.DataFrame(summary), str(a.root / "pump_summary.parquet"), {"period": "calibration"})
+    print(f"measured {len(rows)} of {len(events)} events, {len(tapes)} templates")
+    print(pd.DataFrame(rows).quantile([0.10, 0.25, 0.50, 0.75]).round(2).to_string())
+    return 0
+
+
+def _model(root):
+    if not (root / "pump_tapes.parquet").exists():
+        raise FileNotFoundError("pump templates not found: run `python -m c03 synth calibrate` first")
+    return pump_model.PumpModel.load(root)
+
+
+def _is_current(file):
+    """Built with exactly the present synth settings?"""
+    import pyarrow.parquet as pq
+    return file.exists() and (pq.read_schema(file).metadata or {}).get(b"synth_config", b"").decode() == sha256_config(config.load("synth"))
+
+
 def cmd_plan(a):
     p = plan.build_plan()
     print(p[p.version == "A"].groupby(["split", "family", "level"]).size().unstack().to_string())
@@ -54,10 +91,11 @@ def cmd_plan(a):
 def cmd_days(a):
     root, events = a.root, plan.build_plan()
     keys = [k for k in events[["symbol", "date"]].drop_duplicates().itertuples(index=False, name=None)
-            if not all(f.exists() for v in config.load("synth")["versions"] for f in _files(root, v, *k))]
+            if not all(_is_current(f) for v in config.load("synth")["versions"] for f in _files(root, v, *k))]
     keys = keys[:a.limit]
     if not downloads.allowed(f"{len(keys)} symbol-days", len(keys) * barstore.APPROX_RAW_MB_PER_DAY / 1000, a.allow_download):
         return 3
+    model = _model(root)
     raw, failed = os.path.join(a.raw_dir or root, barstore.RAW_SUBDIR), 0
     for i, ((symbol, date), res) in enumerate(_prefetch(keys, lambda k: barstore.fetch_day(raw, *k), 2), start=1):
         try:
@@ -66,11 +104,11 @@ def cmd_days(a):
             trades = barstore.read_trades(res["trades_zip"])
             for version in config.load("synth")["versions"]:
                 chosen = events[(events.symbol == symbol) & (events.date == date) & (events.version == version)]
-                mixed, table = injectors.inject(trades, date, symbol, chosen)
+                mixed, table = injectors.inject(trades, date, symbol, chosen, model)
                 minute, _, _ = barstore.compute_bars(mixed, date, symbol)
                 bars_file, event_file = _files(root, version, symbol, date)
                 barstore.write_parquet_atomic(minute, str(bars_file), {"schema": barstore.SCHEMA_VERSION, "injected": version, "synth_config": sha256_config(config.load("synth"))})
-                barstore.write_parquet_atomic(table, str(event_file), {"injected": version})
+                barstore.write_parquet_atomic(table, str(event_file), {"injected": version, "synth_config": sha256_config(config.load("synth"))})
             log.info("[%d/%d] %s %s ok", i, len(keys), symbol, date)
         except Exception as e:
             failed += 1
@@ -84,13 +122,13 @@ def _pump_file(root, e):
     return root / "pumps" / f"{e.period}_{e.pair}_{e.date}_{e.announced_minute:04d}.parquet"
 
 
-def _fetch_pump(raw, e):
-    """{date: trades} for 8 days, or None when Binance has no file for one of them."""
+def _fetch_pump(raw, e, first=realism.BURN_IN_DAYS, last=0):
+    """{date: trades} from `first` to `last` days before the event, or None when Binance has no file for one of them."""
     days = {}
-    for k in range(realism.BURN_IN_DAYS, -1, -1):
+    for k in range(first, last - 1, -1):
         d = (dt.date.fromisoformat(e.date) - dt.timedelta(days=k)).isoformat()
         stem = f"{e.pair}-trades-{d}"
-        dest = os.path.join(raw, f"{e.Index}_{stem}.zip")
+        dest = os.path.join(raw, f"{e.Index}_{first}_{stem}.zip")
         try:
             if barstore.http_download(f"{barstore.BASE}/trades/{e.pair}/{stem}.zip", dest) == 404:
                 return None
@@ -119,13 +157,52 @@ def cmd_pumps(a):
     return 0
 
 
-def _real_fingerprints(root, period):
+def cmd_controls(a):
+    """H-SR1c: the same coin, one day earlier, same minute, with a synthetic pump of natural strength."""
+    cfg, model = config.load("synth"), _model(a.root)
+    events = [e for e in pumps.load_events().itertuples() if e.period == "realism"]
+    todo = [e for e in events if not all(_is_current(_control_file(a.root, v, e)) for v in cfg["versions"])][:a.limit]
+    if not downloads.allowed(f"{len(todo)} control events", len(todo) * 1.4 / 1000, a.allow_download):
+        return 3
+    raw = os.path.join(a.raw_dir or a.root, barstore.RAW_SUBDIR)
+    os.makedirs(raw, exist_ok=True)
+    for e, days in _prefetch(todo, lambda e: _fetch_pump(raw, e, first=realism.BURN_IN_DAYS + 1, last=1), 4):
+        if days is None:
+            print(f"no complete Binance history: {e.pair} {e.date}")
+            continue
+        date = max(days)
+        for v, version in enumerate(cfg["versions"]):
+            row = pd.DataFrame([{"event_id": f"control-{e.Index}-{version}", "split": "control", "symbol": e.pair, "date": date, "version": version,
+                                 "family": "F1_pump_dump", "level": "natural", "start_minute": e.announced_minute, "seed": [cfg["seed"], 99, e.Index, v]}])
+            mixed, _ = injectors.inject(days[date], date, e.pair, row, model)
+            barstore.write_parquet_atomic(pumps.event_bars({**days, date: mixed}, e.pair), str(_control_file(a.root, version, e)), {"synth_config": sha256_config(cfg)})
+    print(f"control events built: {len(todo)}")
+    return 0
+
+
+def _control_file(root, version, e):
+    return root / "controls" / version / _pump_file(root, e).name
+
+
+def _same_coin_pairs(root, version, real):
+    """Real pump and its control, coin by coin. `real` maps file name -> fingerprint."""
     out = []
+    for f in sorted((root / "controls" / version).glob("*.parquet")):
+        bars = pd.read_parquet(f)
+        z = realism.normalised_day(bars.iloc[:-1440], bars.iloc[-1440:].reset_index(drop=True), 0.1)
+        x = realism.fingerprint(z, int(f.stem.rsplit("_", 1)[1]))
+        if x is not None and real.get(f.name) is not None:
+            out.append((real[f.name], x, f.name.split("_")[1]))
+    return tuple(np.array(c) for c in zip(*out)) if out else ([], [], np.array([]))
+
+
+def _real_fingerprints(root, period):
+    out = {}
     for f in sorted((root / "pumps").glob(f"{period}_*.parquet")):
         bars = pd.read_parquet(f)
         before, day = bars.iloc[:-1440], bars.iloc[-1440:].reset_index(drop=True)
-        out.append(realism.fingerprint(realism.normalised_day(before, day, 0.1), pumps.start_minute(day, int(f.stem.rsplit("_", 1)[1]))))
-    return [x for x in out if x is not None]
+        out[f.name] = (realism.fingerprint(realism.normalised_day(before, day, 0.1), pumps.start_minute(day, int(f.stem.rsplit("_", 1)[1]))))
+    return {k: x for k, x in out.items() if x is not None}
 
 
 def cmd_realism(a):
@@ -151,7 +228,10 @@ def cmd_realism(a):
                 synthetic[version].append(realism.fingerprint(z, e.start_minute))
                 normal[version].append(realism.fingerprint(z, int(rng.choice(np.flatnonzero(free)[:-realism.WINDOW]))))
     clean = lambda d: {v: [x for x in xs if x is not None] for v, xs in d.items()}
-    result = realism.report(_real_fingerprints(root, "calibration"), _real_fingerprints(root, "realism"), clean(synthetic), clean(normal), changed, checked)
+    real = _real_fingerprints(root, "realism")
+    controls = {v: _same_coin_pairs(root, v, real) for v in versions}
+    result = realism.report(list(_real_fingerprints(root, "calibration").values()), list(real.values()), clean(synthetic), clean(normal), changed, checked, controls)
+    result["repair_round"] = config.load("synth")["repair_round"]
     result["synth_config"] = sha256_config(config.load("synth"))
     (root / "realism_S-R1.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result, indent=2))
@@ -166,11 +246,11 @@ def cmd_pack(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 synth", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["plan", "days", "pumps", "realism", "pack"])
+    ap.add_argument("cmd", choices=["calibrate", "plan", "days", "pumps", "controls", "realism", "pack"])
     ap.add_argument("--raw-dir", help="local folder for temporary downloads (use /content on Colab)")
     ap.add_argument("--allow-download", action="store_true")
     ap.add_argument("--limit", type=int, help="only the first N items, for a quick trial")
     a = ap.parse_args(argv)
     c03_logging.setup()
     a.root = None if a.cmd == "plan" else Path(paths.data_dir()) / "barstore_v2_injected"
-    return {"plan": cmd_plan, "days": cmd_days, "pumps": cmd_pumps, "realism": cmd_realism, "pack": cmd_pack}[a.cmd](a)
+    return {"calibrate": cmd_calibrate, "plan": cmd_plan, "days": cmd_days, "pumps": cmd_pumps, "controls": cmd_controls, "realism": cmd_realism, "pack": cmd_pack}[a.cmd](a)

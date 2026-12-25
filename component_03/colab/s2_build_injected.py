@@ -1,5 +1,5 @@
 # C03 S2: add synthetic events to 140 chosen days, build real pump events, run protocol S-R1, make injected.zip.
-# Safe to run again: finished days are skipped. Needs the finished Bar Store in Drive.
+# Safe to run again: days already built with the present settings are skipped. Needs the finished Bar Store in Drive.
 import os
 import subprocess
 import sys
@@ -42,8 +42,10 @@ sh("git", "log", "-1", "--format=code version: %h %s", cwd=CODE)
 must(sh(sys.executable, "-m", "pip", "install", "-q", "-e", APP), "install")
 
 must(c03("synth", "plan"), "plan (is the S2 update pushed?)")
+must(c03("synth", "calibrate", "--raw-dir", "/content"), "pump templates (is the repair pushed?)")
 must(c03("synth", "days", "--raw-dir", "/content"), "injected days (run the cell again)")
 must(c03("synth", "pumps", "--raw-dir", "/content"), "pump events (run the cell again)")
+must(c03("synth", "controls", "--raw-dir", "/content"), "same-coin controls (run the cell again)")
 must(c03("synth", "realism"), "realism check")
 must(c03("synth", "pack"), "pack")
 print("ALL DONE: injected.zip is in Drive, integritysense_data folder. Copy the S-R1 numbers above to Claude.")

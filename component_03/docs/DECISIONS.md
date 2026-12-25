@@ -20,6 +20,10 @@
 | 2026-12-25 | F3 to F6 sizes are DESIGN CHOICES, set once before any realism or model result; no minute above 60 times the usual activity | no real anchor exists |
 | 2026-12-25 | Pump events are cut in three periods: calibration, realism, V2 hold-out (2020 onward) | V2 must stay unseen, so the code refuses to open it before S6 |
 | 2026-12-25 | Normalisation uses exact past-7-day median and MAD, refreshed every hour | exact, causal and cheap enough for live use |
+| 2026-12-25 | Every line of code that produces a result, Colab jobs included, is in this repo; file names say the stage and the task | author rule: any step can be opened and shown in the viva |
+| 2026-12-25 | S-R1 repair round 1: F1 is learned from the real calibration pumps (A replays their trade pattern, B is a parametric model) | round 0 failed (AUC 1.0): our price rose too smoothly and without large trades |
+| 2026-12-25 | Same-coin test H-SR1c added, H-SR1 kept and reported as failed | altcoins and BTC/ETH differ even without a pump (AUC 0.998), so H-SR1 measures the coin type |
+| 2026-12-25 | No repair round 2 | A misses the limit narrowly (0.823), B passes (0.783); more tuning on the same 51 events would overfit the test |
 
 ## Open
 | Question | Needed by |
