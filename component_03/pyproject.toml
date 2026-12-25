@@ -13,6 +13,7 @@ dependencies = [
   "pyarrow>=14",
   "pyyaml>=6",
   "requests>=2.31",
+  "scikit-learn>=1.4",
 ]
 
 [project.optional-dependencies]

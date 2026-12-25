@@ -1,5 +1,58 @@
-status: proposal        # intensity and duration grids fixed in protocol S-R1 (S2)
-families: [F1_pump_dump, F2_wash, F3_rush_burst, F4_sweep, F5_contextual, F6_drift]
-optional_families: [F7_spoofing]
-intensities: [weak, medium, strong]
-days_per_split: {TRAIN: 60, DEV: 20, CAL: 20, TEST: 40}
+status: frozen          # frozen 2026-12-25 with protocol S-R1, before any realism result
+seed: 20261225
+versions: [A, B]        # two independent ways to draw arrival times and sizes (train on A, test on B)
+levels: [weak, medium, strong]
+days_per_split: {TRAIN: 60, DEV: 20, CAL: 20, TEST: 40}     # symbol-days, BTC and ETH in turn
+events_per_day: 8
+min_gap_minutes: 60     # between the end of one event and the start of the next
+first_minute: 30
+tail_minutes: 60        # a left-over price shift fades to zero after the event
+max_multiple: 60        # no minute gets more than this many times the usual volume or trade count
+tick: 0.01
+lot: {BTCUSDT: 0.00001, ETHUSDT: 0.0001}
+
+# z = robust z-score of log(per-minute volume or trade count) within the day; price_z = move / std of 1-minute returns
+families:
+  F1_pump_dump:         # anchor: 147 real Binance pumps (Sapienza data, before 2019-07-01), see calibration below
+    anchor: measured
+    volume_z: {weak: 1.46, medium: 2.92, strong: 3.89}       # half of q10 (harder than real), q10, q50
+    trades_z: {weak: 2.04, medium: 4.09, strong: 5.79}
+    price_z: {weak: 9.5, medium: 19.1, strong: 65.4}
+    up_minutes: [1, 2, 4]
+    buy_share_up: [0.61, 0.69, 0.77]                         # q25, q50, q75
+    retrace: [0.51, 0.72, 0.92]
+  F2_wash:              # anchor: Cong et al. 2023, wash sizes do not cluster at round numbers; no net price move
+    anchor: published_signature
+    volume_z: {weak: 1.0, medium: 2.0, strong: 3.0}
+    minutes: [5, 10, 20]
+  F3_rush_burst:        # Lai et al. 2021, shapelet outlier
+    anchor: assumption
+    trades_z: {weak: 1.0, medium: 2.0, strong: 3.0}
+    minutes: [1, 2, 3]
+    burst_seconds: [2, 5]
+    size_quantile: 0.25
+  F4_sweep:             # Lai et al. 2021, global outlier
+    anchor: assumption
+    volume_z: {weak: 2.0, medium: 3.0, strong: 4.0}
+    price_z: {weak: 3.0, medium: 6.0, strong: 10.0}
+    fills: [20, 200]
+    kept_impact: 0.4
+    fade_minutes: 5
+  F5_contextual:        # Lai et al. 2021, contextual outlier: busy-hour activity in the quietest hours
+    anchor: assumption
+    busy_hour_quantile: {weak: 0.5, medium: 0.75, strong: 1.0}
+    minutes: [10, 20, 30]
+    quiet_hours: 4
+  F6_drift:             # Lai et al. 2021, trend outlier
+    anchor: assumption
+    extra_volume: {weak: 0.5, medium: 1.0, strong: 2.0}      # times the usual minute, reached at the end
+    price_z: {weak: 1.0, medium: 2.0, strong: 3.0}           # times sqrt(minutes)
+    minutes: [15, 30, 60]
+
+pump_events:
+  source: SystemsLab-Sapienza/pump-and-dump-dataset
+  commit: d71250d4cb055dde2d415c8cba38a0dcd6eb6e16
+  exchange: binance
+  calibration: {start: "2018-01-01", end: "2019-06-30"}
+  realism: {start: "2019-07-01", end: "2019-12-31"}
+  v2_holdout: {start: "2020-01-01", end: null}               # never opened before S6

@@ -21,6 +21,7 @@ python -m c03 info
 | `python -m c03 info` | configs, their hashes, and the data folders |
 | `python -m c03 test` | all tests (`-k name` runs a part) |
 | `python -m c03 barstore check / day / run / recheck / verify` | Bar Store v2 |
+| `python -m c03 synth plan / days / pumps / realism / pack` | synthetic events and protocol S-R1 |
 | `python -m c03 pack-1m` | one small zip for the laptop |
 
 ## Layout

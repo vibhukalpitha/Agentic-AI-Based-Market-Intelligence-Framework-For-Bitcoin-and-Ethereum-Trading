@@ -1,9 +1,14 @@
-status: proposal        # exact feature list frozen in S2
-groups:
-  trade_flow: Trade flow
-  volume_rush: Volume and rush orders
-  price_move: Price move
-  book_depth: Order-book depth
-  book_activity: Order-book activity
-l2_groups: [book_depth, book_activity]
-normalisation: {method: robust_median_mad, window_days: 7, causal: true}
+status: active          # list and groups fixed in S2; frozen when the first model trains (S3)
+groups:                 # explanation group -> features, all scale-free or normalised by the coin's own past
+  trade_flow: [flow_imbalance, count_imbalance, large_imbalance, small_imbalance, longest_run_share, side_switch_rate]
+  volume_rush: [log_volume, log_trades, volume_acceleration, log_mean_size, large_share, burst_cv, top_second_share, same_size_share, top_size_share, zero_gap_share]
+  price_move: [ret_1m, range_1m, rv_trade, rv_1s, max_move_1s, close_vwap_gap]
+  book_depth: []        # order-book features come with the L2 data
+  book_activity: []
+labels: {trade_flow: Trade flow, volume_rush: Volume and rush orders, price_move: Price move, book_depth: Order-book depth, book_activity: Order-book activity}
+acceleration_minutes: 10
+normalisation:
+  window_minutes: 10080
+  refresh_minutes: 60   # median and MAD of the past window are recomputed every hour, on the hour
+  min_valid_share: 0.5
+  clip: 20.0

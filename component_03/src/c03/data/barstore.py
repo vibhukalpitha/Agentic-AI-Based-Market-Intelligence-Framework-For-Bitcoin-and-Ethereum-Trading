@@ -43,7 +43,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import numpy as np
 import pandas as pd
 
-from c03.common import config
+from c03.common import config, downloads
 from c03.common import paths as c03_paths
 from c03.common.hashing import sha256_file
 
@@ -131,11 +131,12 @@ def read_klines(zip_path):
 
 
 # --------------------------------------------------------------------------- core computation
-def compute_bars(df, date, symbol):
-    """Raw trades of one UTC day -> (minute_table, second_table, qc_summary)."""
-    if symbol not in LARGE_TIERS:
-        raise ValueError(f"no large-trade tiers defined for {symbol}")
-    tiers = LARGE_TIERS[symbol]
+def compute_bars(df, date, symbol, tiers=None):
+    """Raw trades of one UTC day -> (minute_table, second_table, qc_summary). Other coins must pass their own size tiers."""
+    if tiers is None:
+        if symbol not in LARGE_TIERS:
+            raise ValueError(f"no large-trade tiers defined for {symbol}")
+        tiers = LARGE_TIERS[symbol]
     day0 = int(pd.Timestamp(date, tz="UTC").timestamp() * 1000)
 
     # Some Binance files contain the same block of rows twice. A trade id is unique, so a row that is
@@ -757,11 +758,7 @@ def download_allowed(a):
         n_days = max((end - dt.date.fromisoformat(a.start)).days + 1, 0) * len(a.symbols)
     else:
         return True
-    print(f"expected download: up to {n_days} symbol-days, about {n_days * mb / 1000:.2f} GB (finished days are skipped)")
-    if a.allow_download or os.environ.get("C03_RUNTIME", "").lower() == "colab":
-        return True
-    print("BLOCKED: raw downloads run on Colab. Add --allow-download only if you really want this on the laptop.")
-    return False
+    return downloads.allowed(f"{n_days} symbol-days", n_days * mb / 1000, a.allow_download)
 
 
 def build_parser():

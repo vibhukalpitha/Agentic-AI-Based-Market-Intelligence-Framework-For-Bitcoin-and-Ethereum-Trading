@@ -13,6 +13,13 @@
 | 2026-12-25 | Rows repeated in full in a Binance file are counted once; rows that share only the id are kept and flagged | trade ids are unique. After dropping them, both affected ETH days equal the klines in every minute |
 | 2026-12-25 | BTCUSDT 2021-12-24 keeps our bars; the two differing minutes are listed in `configs/data.yaml` | raw trades and aggTrades agree on 05:00:10.512, only the klines put these two trades in 04:59. The day totals are equal |
 | 2026-12-25 | klines check is now exact for open, high, low, close | the first check allowed 0.001% on close (about 0.5 USD for BTC) and skipped open, high, low. All days are compared again with `recheck` |
+| 2026-12-25 | Splits frozen as proposed in the report | must be fixed before a model sees data |
+| 2026-12-25 | F1 size comes from 147 real Binance pumps, expressed as robust z-scores, not raw multiples | raw multiples of small coins (median 680 times the volume) are impossible on BTC |
+| 2026-12-25 | F1 `weak` is half of the real 10% quantile; `medium` = 10%, `strong` = 50% | a test made only of huge events would be trivial (Wu and Keogh) |
+| 2026-12-25 | F2 wash sizes are unrounded and small, not round | Cong et al. treat missing size clustering as the wash signature; the master report said "rounded" |
+| 2026-12-25 | F3 to F6 sizes are DESIGN CHOICES, set once before any realism or model result; no minute above 60 times the usual activity | no real anchor exists |
+| 2026-12-25 | Pump events are cut in three periods: calibration, realism, V2 hold-out (2020 onward) | V2 must stay unseen, so the code refuses to open it before S6 |
+| 2026-12-25 | Normalisation uses exact past-7-day median and MAD, refreshed every hour | exact, causal and cheap enough for live use |
 
 ## Open
 | Question | Needed by |

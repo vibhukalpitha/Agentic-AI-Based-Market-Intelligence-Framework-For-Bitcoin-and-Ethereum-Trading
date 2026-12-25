@@ -1,0 +1,241 @@
+"""Put synthetic manipulation-like events into the real trades of one day.
+
+Fake fills are added between the real ones and the normal Bar Store code then builds the minutes, so all
+features stay consistent with each other. When an event moves the price, the real trades of that period move
+with it; the left-over shift fades out after the event.
+
+Version A copies arrival patterns and sizes from random real minutes of the same day.
+Version B draws them from a parametric model (clusters of fills, lognormal sizes).
+"""
+import numpy as np
+import pandas as pd
+
+from c03.common import config
+
+MS = 1_000              # all times inside this module are microseconds after midnight
+MIN = 60_000 * MS
+
+
+class Day:
+    """The real trades of one day and what is usual in it."""
+
+    def __init__(self, trades, date, symbol):
+        from c03.data.barstore import to_us
+        self.symbol, self.day0 = symbol, int(pd.Timestamp(date, tz="UTC").timestamp()) * 1000 * MS
+        self.unit = 1 if trades["time"].iloc[0] > 10**14 else MS          # files are in ms until 2024, then in us
+        t = trades.drop_duplicates().assign(t=lambda d: to_us(d["time"]) - self.day0)
+        t = t[(t.t >= 0) & (t.t < 1440 * MIN)].sort_values(["t", "id"], kind="stable")
+        self.t, self.price, self.qty = t.t.to_numpy(np.int64), t.price.to_numpy(float), t.qty.to_numpy(float)
+        self.quote = t.quote_qty.to_numpy(float)
+        self.buy = ~t.is_buyer_maker.to_numpy(bool)
+        self.first_id = int(t.id.min())
+        m = self.t // MIN
+        self.edges = np.searchsorted(m, np.arange(1441))
+        n = np.diff(self.edges)
+        v = np.bincount(m, weights=self.qty, minlength=1440)
+        self.n, self.v, has = n, v, n > 0
+        self.n_med, self.n_mad = _log_stats(n[has])
+        self.v_med, self.v_mad = _log_stats(v[has])
+        close = pd.Series(np.where(has, self.price[np.maximum(self.edges[1:] - 1, 0)], np.nan)).ffill()
+        self.sigma = float(np.log(close).diff().std())
+        self.busy_minutes = np.flatnonzero(n > 1)
+        logq = np.log(self.qty)
+        self.logq = float(logq.mean()), float(logq.std())
+        same = np.diff(self.t) == 0
+        self.fills_per_order = 1 / max(1 - same.mean(), 0.05)
+
+    def price_at(self, t):
+        return self.price[np.maximum(np.searchsorted(self.t, t, side="right") - 1, 0)]
+
+
+def _log_stats(x):
+    lx = np.log(x)
+    med = np.median(lx)
+    return med, 1.4826 * np.median(np.abs(lx - med))
+
+
+def _target(med, mad, z, cap):
+    """Value of a minute that sits z robust deviations above the usual minute, in log scale."""
+    return np.exp(med) * min(np.exp(z * mad), cap)
+
+
+# ------------------------------------------------------------------ arrival times and sizes, versions A and B
+def _arrivals(day, version, minute, n, rng):
+    """n fills inside one minute: times and sizes before scaling."""
+    if n <= 0:
+        return np.empty(0, np.int64), np.empty(0)
+    if version == "A":
+        off, q, total = [], [], 0
+        while total < n:
+            m = rng.choice(day.busy_minutes)
+            s, e = day.edges[m], day.edges[m + 1]
+            off.append(day.t[s:e] % MIN)
+            q.append(day.qty[s:e])
+            total += e - s
+        off, q = np.concatenate(off), np.concatenate(q)
+        keep = np.sort(rng.permutation(total)[:n])
+        off, q = off[keep], q[keep]
+    else:
+        parents = max(int(round(n / day.fills_per_order)), 1)
+        off = rng.integers(0, MIN, parents)[rng.integers(0, parents, n)]
+        q = np.exp(rng.normal(*day.logq, n))
+    o = np.argsort(off, kind="stable")
+    return minute * MIN + off[o], q[o]
+
+
+def _sides(t, p_buy, rng):
+    """Fills of one instant belong to one order, so they share the side."""
+    _, order = np.unique(t, return_inverse=True)
+    return (rng.random(order.max() + 1 if len(order) else 0) < p_buy)[order]
+
+
+def _ramp(day, ev, minutes, weights, n_peak, v_peak, p_buy, rng):
+    """Extra fills over several minutes; weights = 1 at the peak."""
+    ts, qs, bs = [], [], []
+    for m, w, p in zip(minutes, weights, p_buy):
+        t, q = _arrivals(day, ev.version, m, int(round(n_peak * w)), rng)
+        if len(t):
+            ts.append(t)
+            qs.append(q * (v_peak * w / q.sum()))
+            bs.append(_sides(t, p, rng))
+    return np.concatenate(ts), np.concatenate(qs), np.concatenate(bs)
+
+
+# ------------------------------------------------------------------ families: (t, qty, buy, price path, minutes)
+def _pump(day, ev, s, cfg, rng):
+    up = int(rng.choice(s["up_minutes"]))
+    share, back = rng.choice(s["buy_share_up"]), rng.choice(s["retrace"])
+    n = max(_target(day.n_med, day.n_mad, s["trades_z"][ev.level], cfg["max_multiple"]) - np.exp(day.n_med), 1)
+    v = max(_target(day.v_med, day.v_mad, s["volume_z"][ev.level], cfg["max_multiple"]) - np.exp(day.v_med), 0)
+    w = np.r_[np.arange(1, up + 1) / up, np.arange(up, 0, -1) / (up + 1)]
+    t, q, b = _ramp(day, ev, ev.start + np.arange(2 * up), w, n, v, [share] * up + [1 - share] * up, rng)
+    top = s["price_z"][ev.level] * day.sigma
+    return t, q, b, [(0, 0), (up, top), (2 * up, top * (1 - back))], 2 * up
+
+
+def _wash(day, ev, s, cfg, rng):
+    """Matched buy and sell at the same price, small sizes that avoid round numbers."""
+    d = int(rng.choice(s["minutes"]))
+    v = _target(day.v_med, day.v_mad, s["volume_z"][ev.level], cfg["max_multiple"]) - np.exp(day.v_med)
+    lot, size = cfg["lot"][day.symbol], np.exp(day.v_med - day.n_med)
+    pairs = max(int(d * v / size / 2), 1)
+    base = ev.start * MIN + rng.integers(0, d * MIN - 200 * MS, pairs)
+    if ev.version == "A":         # a few sizes used again and again, both sides equal
+        q = rng.choice(size * rng.uniform(0.5, 1.5, 5), pairs)
+        t = np.r_[base, base + rng.integers(1, 200, pairs) * MS]
+        q, b = np.r_[q, q], np.r_[np.ones(pairs, bool), np.zeros(pairs, bool)]
+    else:                         # one side is split in two fills, sizes never repeat on purpose
+        q, cut = size * rng.uniform(0.5, 1.5, pairs), rng.uniform(0.2, 0.8, pairs)
+        t = np.r_[base, base + 50 * MS, base + 50 * MS]
+        q, b = np.r_[q, q * cut, q * (1 - cut)], np.r_[np.ones(pairs, bool), np.zeros(2 * pairs, bool)]
+    units = np.maximum(np.rint(q / lot).astype(np.int64), 1)
+    units += units % 10 == 0      # last digit never 0: an unrounded size
+    return t, units * lot, b, [], d
+
+
+def _burst(day, ev, s, cfg, rng):
+    d = int(rng.choice(s["minutes"]))
+    n = max(int(_target(day.n_med, day.n_mad, s["trades_z"][ev.level], cfg["max_multiple"]) - np.exp(day.n_med)), 1)
+    lo, hi = s["burst_seconds"]
+    side, small = rng.random() < 0.5, day.qty[day.qty <= np.quantile(day.qty, s["size_quantile"])]
+    t = []
+    for m in range(d):
+        length = rng.uniform(lo, hi) * 1000 * MS
+        start = (ev.start + m) * MIN + rng.uniform(0, MIN - length)
+        u = rng.random(n) if ev.version == "A" else np.minimum(rng.exponential(0.25, n), 0.999)
+        t.append((start + u * length).astype(np.int64))
+    t = np.concatenate(t)
+    q = rng.choice(small, len(t)) if ev.version == "A" else rng.uniform(small.min(), small.max(), len(t))
+    return t, q, np.full(len(t), side), [], d
+
+
+def _sweep(day, ev, s, cfg, rng):
+    v = _target(day.v_med, day.v_mad, s["volume_z"][ev.level], cfg["max_multiple"]) - np.exp(day.v_med)
+    k, side = int(rng.integers(*s["fills"])), rng.random() < 0.5
+    orders = 1 if ev.version == "A" else 3
+    at = np.sort(rng.integers(5_000, 40_000, orders) * MS)
+    t = ev.start * MIN + np.sort(at[np.arange(k) % orders])
+    q = rng.dirichlet(np.ones(k) if ev.version == "A" else np.full(k, 0.3)) * v
+    top = (1 if side else -1) * s["price_z"][ev.level] * day.sigma
+    a, z = at[0] / MIN, at[-1] / MIN + 1e-4
+    return t, q, np.full(k, side), [(a, 0), (z, top), (z + s["fade_minutes"], top * s["kept_impact"])], 1
+
+
+def _contextual(day, ev, s, cfg, rng):
+    d = int(rng.choice(s["minutes"]))
+    hours = day.v.reshape(24, 60).sum(axis=1)
+    busy = np.argsort(hours)[int(round(s["busy_hour_quantile"][ev.level] * 23))]
+    src = busy * 60 + int(rng.integers(0, 60 - d + 1))
+    lo, hi = day.edges[src], day.edges[src + d]
+    t, q, b = day.t[lo:hi] - src * MIN + ev.start * MIN, day.qty[lo:hi], day.buy[lo:hi]
+    if ev.version == "B":         # same activity level, drawn from the parametric model
+        n = day.n[src:src + d]
+        parts = [_arrivals(day, "B", ev.start + i, int(c), rng) for i, c in enumerate(n)]
+        t, raw = np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts])
+        q, b = raw * q.sum() / raw.sum(), _sides(t, b.mean(), rng)
+    return t, q, b, [], d
+
+
+def _drift(day, ev, s, cfg, rng):
+    d, side = int(rng.choice(s["minutes"])), rng.random() < 0.5
+    w = np.arange(1, d + 1) / d
+    x = s["extra_volume"][ev.level]
+    t, q, b = _ramp(day, ev, ev.start + np.arange(d), w, x * np.exp(day.n_med), x * np.exp(day.v_med), [float(side)] * d, rng)
+    end = (1 if side else -1) * s["price_z"][ev.level] * day.sigma * np.sqrt(d)
+    return t, q, b, [(0, 0), (d, end)], d
+
+
+FAMILIES = {"F1_pump_dump": _pump, "F2_wash": _wash, "F3_rush_burst": _burst, "F4_sweep": _sweep, "F5_contextual": _contextual, "F6_drift": _drift}
+
+
+class Event:
+    def __init__(self, row, start):
+        self.version, self.family, self.level, self.start = row.version, row.family, row.level, int(start)
+
+
+def _quiet_start(day, row, spec, cfg):
+    """F5 belongs in a quiet hour: move the event inside its own slot to the quietest place."""
+    slot = (1440 - cfg["first_minute"]) // cfg["events_per_day"]
+    j = (row.start_minute - cfg["first_minute"]) // slot
+    lo, d = cfg["first_minute"] + j * slot, max(spec["minutes"])
+    starts = np.arange(lo, lo + slot - cfg["min_gap_minutes"] - d)
+    c = np.r_[0, np.cumsum(day.v)]
+    return int(starts[np.argmin(c[starts + d] - c[starts])])
+
+
+def inject(trades, date, symbol, plan):
+    """All planned events of one day and one version. Returns (trades with events, event table)."""
+    cfg, day = config.load("synth"), Day(trades, date, symbol)
+    shift = np.zeros(len(day.t))
+    new, table = [], []
+    for row in plan.itertuples():
+        spec, rng = cfg["families"][row.family], np.random.default_rng(row.seed)
+        start = _quiet_start(day, row, spec, cfg) if row.family == "F5_contextual" else row.start_minute
+        ev = Event(row, start)
+        t, q, buy, path, minutes = FAMILIES[row.family](day, ev, spec, cfg, rng)
+        t = t // day.unit * day.unit
+        q = np.maximum(np.rint(q / cfg["lot"][symbol]), 1) * cfg["lot"][symbol]
+        move, affected = np.zeros(len(t)), minutes
+        if path:
+            x, y = np.array(path, float).T
+            affected = int(np.ceil(x[-1])) + cfg["tail_minutes"]
+            x, y = np.r_[x, affected], np.r_[y, 0.0]
+            curve = lambda us: np.interp(us / MIN - start, x, y, left=0.0, right=0.0)
+            shift += curve(day.t)
+            move = curve(t)
+        price = day.price_at(t) * np.exp(move) + np.where(buy, 0.5, -0.5) * cfg["tick"]
+        new.append(pd.DataFrame({"t": t, "price": price, "qty": q, "buy": buy}))
+        table.append({"event_id": row.event_id, "split": row.split, "symbol": symbol, "date": date, "version": row.version, "family": row.family,
+                      "level": row.level, "start_minute": start, "end_minute": start + minutes, "affected_until": min(start + affected, 1440),
+                      "added_trades": len(t), "added_volume": float(q.sum()),
+                      "volume_multiple": float(q.sum() / minutes / np.exp(day.v_med)), "price_move": float(max((y_ for _, y_ in path), key=abs, default=0.0))})
+    real = pd.DataFrame({"t": day.t, "price": np.where(shift != 0, day.price * np.exp(shift), day.price), "qty": day.qty, "buy": day.buy,
+                         "quote": np.where(shift != 0, np.nan, day.quote)})      # untouched trades keep every field
+    allt = pd.concat([real, *new], ignore_index=True).sort_values("t", kind="stable")
+    price = np.round(allt.price.to_numpy() / cfg["tick"]) * cfg["tick"]
+    price = np.round(price, 8)
+    qty = np.round(allt.qty.to_numpy(), 8)
+    quote = allt.quote.to_numpy()
+    out = pd.DataFrame({"id": day.first_id + np.arange(len(allt)), "price": price, "qty": qty,
+                        "quote_qty": np.where(np.isnan(quote), price * qty, quote), "time": (day.day0 + allt.t.to_numpy()) // day.unit, "is_buyer_maker": ~allt.buy.to_numpy(bool)})
+    return out, pd.DataFrame(table)
