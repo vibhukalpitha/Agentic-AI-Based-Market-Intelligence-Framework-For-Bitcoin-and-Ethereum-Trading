@@ -1,12 +1,14 @@
 """Files on disk: build a day, resume, verify, pack, and the laptop download guard."""
 import json
 import os
+import shutil
 import zipfile
 
 import pandas as pd
 import pytest
 
 from c03 import cli
+from c03.common.hashing import sha256_file
 from c03.data import barstore
 from conftest import DATE, make_klines, make_trades, write_zip
 
@@ -60,13 +62,51 @@ def test_verify_fails_on_missing_file(built):
     assert verify(built) == 2
 
 
-@pytest.mark.parametrize("part, field, value", [
-    ("qc", "bad_values", 1), ("crosscheck", "minutes_lost", 2), ("crosscheck", "volume_max_rel_diff", 0.01),
-    ("crosscheck", "n_trades_equal_share", 0.99), ("crosscheck", "close_equal_share", 0.99)])
-def test_verify_fails_on_bad_day(built, part, field, value):
+@pytest.mark.parametrize("part, change", [
+    ("qc", {"bad_values": 1}), ("crosscheck", {"minutes_lost": 2}),
+    ("crosscheck", {"mismatch_minutes": 1, "mismatch_list": ["00:01"]})])
+def test_verify_fails_on_bad_day(built, part, change):
     rec = barstore.read_manifest(built)[("BTCUSDT", DATE)]
-    add_record(built, DATE, **{part: {**rec[part], field: value}})
+    add_record(built, DATE, **{part: {**rec[part], **change}})
     assert verify(built) == 2
+
+
+@pytest.mark.parametrize("minutes, code", [(["04:59", "05:00"], 0), (["04:59"], 2), (["04:59", "05:00", "05:01"], 2)])
+def test_verify_accepts_only_the_documented_minutes(built, monkeypatch, minutes, code):
+    monkeypatch.setenv("C03_CFG__DATA__BAR_STORE__KNOWN_KLINE_DIFFERENCES", '{BTCUSDT: {"2024-05-01": {minutes: ["04:59", "05:00"], reason: test}}}')
+    cc = barstore.read_manifest(built)[("BTCUSDT", DATE)]["crosscheck"]
+    add_record(built, DATE, crosscheck={**cc, "mismatch_minutes": len(minutes), "mismatch_list": minutes})
+    assert verify(built) == code
+
+
+@pytest.mark.parametrize("field, change", [("open", 0.01), ("high", 0.01), ("low", -0.01), ("close", 0.01), ("n_trades", 1), ("volume", 0.01)])
+def test_crosscheck_sees_a_one_cent_difference(tmp_path, field, change):
+    trades = make_trades()
+    kl = make_klines(trades)
+    kl.loc[1, {"open": 1, "high": 2, "low": 3, "close": 4, "volume": 5, "n_trades": 8}[field]] += change
+    minute, _, _ = barstore.compute_bars(trades, DATE, "BTCUSDT")
+    cc = barstore.crosscheck(minute, barstore.read_klines(write_zip(kl, tmp_path / "k.zip")))
+    assert (cc["mismatch_minutes"], cc["mismatch_list"]) == (1, ["00:01"])
+
+
+def test_recheck_updates_days_from_the_older_check(built, tmp_path, monkeypatch):
+    cc = barstore.read_manifest(built)[("BTCUSDT", DATE)]["crosscheck"]
+    add_record(built, DATE, crosscheck={k: v for k, v in cc.items() if k != "ohlc_equal_share"})
+    assert verify(built) == 2
+    assert cli.main(["barstore", "recheck", "--store", str(built)]) == 3          # laptop: blocked
+
+    def fake_get(url, dest):
+        shutil.copy(tmp_path / "k.zip", dest)
+        return 200
+
+    class Reply:
+        text = sha256_file(tmp_path / "k.zip") + "  k.zip"
+        raise_for_status = staticmethod(lambda: None)
+
+    monkeypatch.setattr(barstore, "http_download", fake_get)
+    monkeypatch.setattr("requests.get", lambda *a, **k: Reply)
+    assert cli.main(["barstore", "recheck", "--store", str(built), "--raw-dir", str(tmp_path), "--allow-download"]) == 0
+    assert verify(built) == 0
 
 
 def test_lost_minute_is_noticed(built, tmp_path):

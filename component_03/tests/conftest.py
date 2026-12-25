@@ -38,8 +38,8 @@ def make_klines(trades):
     for m in range(1440):
         start = DAY0_MS + m * 60_000
         g = trades[(trades.time >= start) & (trades.time < start + 60_000)]
-        last = g.price.iloc[-1] if len(g) else 0.0
-        rows.append([start, last, last, last, last, g.qty.sum(), start + 59_999, g.quote_qty.sum(), len(g), 0, 0, 0])
+        p = g.price if len(g) else pd.Series([0.0])
+        rows.append([start, p.iloc[0], p.max(), p.min(), p.iloc[-1], g.qty.sum(), start + 59_999, g.quote_qty.sum(), len(g), 0, 0, 0])
     return pd.DataFrame(rows)
 
 

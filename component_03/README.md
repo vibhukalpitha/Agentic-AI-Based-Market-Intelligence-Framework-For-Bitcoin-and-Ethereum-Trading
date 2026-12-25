@@ -20,7 +20,7 @@ python -m c03 info
 |---|---|
 | `python -m c03 info` | configs, their hashes, and the data folders |
 | `python -m c03 test` | all tests (`-k name` runs a part) |
-| `python -m c03 barstore check / day / run / verify` | Bar Store v2 |
+| `python -m c03 barstore check / day / run / recheck / verify` | Bar Store v2 |
 | `python -m c03 pack-1m` | one small zip for the laptop |
 
 ## Layout
@@ -31,6 +31,7 @@ python -m c03 info
 | `protocols/` | pre-registered experiments, written before results |
 | `tests/` | unit, integration, contract, leakage |
 | `docs/` | decisions, API contract, data dictionary, Colab, viva map |
+| `colab/` | one file per Colab job, pasted into one cell |
 | `results/` | one `.md` per stage; no data, no weights |
 
 Raw data is downloaded on Colab only (`docs/COLAB.md`). Data and models live outside git, in `C03_DATA_DIR`.

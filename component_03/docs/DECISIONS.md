@@ -10,6 +10,9 @@
 | 2026-12-25 | Manifest is one file per symbol; temporary downloads use `--raw-dir` on the Colab disk | two machines can build BTC and ETH at once; deleted raw zips do not fill the Drive trash |
 | 2026-12-25 | Table columns unchanged (`bar_store_v2`); timestamps pinned to nanoseconds | pandas 2 and 3 would otherwise write different types |
 | 2026-12-25 | `python -m c03 test` next to `make test` | Windows has no `make` by default |
+| 2026-12-25 | Rows repeated in full in a Binance file are counted once; rows that share only the id are kept and flagged | trade ids are unique. After dropping them, both affected ETH days equal the klines in every minute |
+| 2026-12-25 | BTCUSDT 2021-12-24 keeps our bars; the two differing minutes are listed in `configs/data.yaml` | raw trades and aggTrades agree on 05:00:10.512, only the klines put these two trades in 04:59. The day totals are equal |
+| 2026-12-25 | klines check is now exact for open, high, low, close | the first check allowed 0.001% on close (about 0.5 USD for BTC) and skipped open, high, low. All days are compared again with `recheck` |
 
 ## Open
 | Question | Needed by |

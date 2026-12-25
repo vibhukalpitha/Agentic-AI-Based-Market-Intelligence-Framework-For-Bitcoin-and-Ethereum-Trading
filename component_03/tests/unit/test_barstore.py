@@ -141,3 +141,12 @@ def test_trades_of_other_days_are_left_out():
     b, _, qc = barstore.compute_bars(pd.concat([t, late]), DATE, "BTCUSDT")
     pd.testing.assert_frame_equal(a, b)
     assert qc["outside_day"] == 1
+
+
+def test_a_block_of_repeated_rows_is_counted_once():
+    t = make_trades()
+    a, a1, _ = barstore.compute_bars(t, DATE, "BTCUSDT")
+    b, b1, qc = barstore.compute_bars(pd.concat([t.head(500), t]), DATE, "BTCUSDT")
+    pd.testing.assert_frame_equal(a, b)
+    pd.testing.assert_frame_equal(a1, b1)
+    assert (qc["repeated_rows_dropped"], qc["id_duplicates"]) == (500, 0)

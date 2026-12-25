@@ -4,6 +4,11 @@ bar_store:
   schema: bar_store_v2
   start: "2021-11-01"
   large_trade_tiers: {BTCUSDT: [0.1, 0.5, 1.0], ETHUSDT: [2.0, 10.0, 20.0]}
+  known_kline_differences:      # verify accepts exactly these minutes and no others
+    BTCUSDT:
+      "2021-12-24":
+        minutes: ["04:59", "05:00"]
+        reason: "Binance klines count the first two trades of 05:00 in 04:59; raw trades and aggTrades both say 05:00"
 l2:
   source: CryptoHFTData
   start: "2025-06-28"

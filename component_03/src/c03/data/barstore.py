@@ -7,6 +7,7 @@ Commands
   day     one day (testing / re-doing a single day)
   run     a date range for one or more symbols; resumable; safe to stop and restart any time
   check   can this machine reach Binance Vision? (first thing to run on Colab)
+  recheck compare finished days with the klines again, without the raw trades (small download)
   verify  check the finished store: missing days, id continuity between days, klines cross-check
 
 Examples (PowerShell, from component_03)
@@ -37,11 +38,12 @@ import shutil
 import sys
 import time
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import numpy as np
 import pandas as pd
 
+from c03.common import config
 from c03.common import paths as c03_paths
 from c03.common.hashing import sha256_file
 
@@ -56,8 +58,10 @@ KLINE_COLS = ["open_time", "open", "high", "low", "close", "volume", "close_time
 LARGE_TIERS = {"BTCUSDT": (0.1, 0.5, 1.0), "ETHUSDT": (2.0, 10.0, 20.0)}
 MINUTES = 1440
 APPROX_RAW_MB_PER_DAY = 45        # rough zip size of one symbol-day, only used for the printed estimate
+APPROX_KLINES_MB_PER_DAY = 0.1
 RAW_SUBDIR = "_c03_raw"
 VOLUME_TOL = 1e-6                # allowed relative difference from the klines volume
+PRICE_TOL = 1e-10                # prices must be the same number, this only absorbs float noise
 
 
 # --------------------------------------------------------------------------- helpers
@@ -133,6 +137,11 @@ def compute_bars(df, date, symbol):
         raise ValueError(f"no large-trade tiers defined for {symbol}")
     tiers = LARGE_TIERS[symbol]
     day0 = int(pd.Timestamp(date, tz="UTC").timestamp() * 1000)
+
+    # Some Binance files contain the same block of rows twice. A trade id is unique, so a row that is
+    # identical in every field is the same trade. Rows that share only the id are kept and flagged below.
+    n_file = len(df)
+    df = df[~df.duplicated()] if df["id"].duplicated().any() else df
 
     ids = df["id"].to_numpy(np.int64)
     raw_time = df["time"].to_numpy(np.int64)
@@ -309,7 +318,7 @@ def compute_bars(df, date, symbol):
     minute.insert(0, "ts_utc", pd.to_datetime(day0 + np.arange(MINUTES) * 60_000, unit="ms", utc=True).as_unit("ns"))
 
     qc = {
-        "rows": int(n_all), "rows_in_day": int(n),
+        "rows": int(n_all), "rows_in_day": int(n), "repeated_rows_dropped": int(n_file - n_all),
         "id_first": int(ids[0]), "id_last": int(ids[-1]),
         "id_missing_total": int(qc_missing.sum()), "id_duplicates": int(qc_dups.sum()),
         "time_decreasing": int(qc_tback.sum()), "outside_day": int(n_all - n),
@@ -321,20 +330,30 @@ def compute_bars(df, date, symbol):
 
 
 def crosscheck(minute, kl):
+    """Compare our minutes with Binance's own 1m klines: trade count, OHLC (exact) and volume."""
     k = kl.set_index("open_time_ms")
     m = minute.copy()
     m["minute_ms"] = ((m["ts_utc"] - pd.Timestamp("1970-01-01", tz="UTC")) // pd.Timedelta(milliseconds=1)).astype("int64")
     m = m.set_index("minute_ms")
-    j = m.join(k[["close", "volume", "n_trades"]].add_suffix("_k"), how="inner")
+    fields = ["open", "high", "low", "close"]
+    j = m.join(k[fields + ["volume", "n_trades"]].add_suffix("_k"), how="inner")
     lost = int((~j["has_trades"] & (j["n_trades_k"] > 0)).sum())      # klines saw trades, we did not
     j = j[j["has_trades"]]
     vol_rel = ((j["volume"] - j["volume_k"]).abs() / j["volume_k"].replace(0, np.nan)).fillna(0)
+    same = pd.DataFrame({f: np.isclose(j[f], j[f + "_k"], rtol=PRICE_TOL, atol=0) for f in fields}, index=j.index)
+    same["n_trades"] = j["n_trades"] == j["n_trades_k"]
+    same["volume"] = vol_rel <= VOLUME_TOL
+    bad = j.loc[~same.all(axis=1), "ts_utc"].dt.strftime("%H:%M").tolist()
+    share = lambda x: float(x.mean()) if len(j) else None
     return {
         "minutes_compared": int(len(j)),
         "minutes_lost": lost,
-        "n_trades_equal_share": float((j["n_trades"] == j["n_trades_k"]).mean()) if len(j) else None,
-        "close_equal_share": float(np.isclose(j["close"], j["close_k"]).mean()) if len(j) else None,
+        "n_trades_equal_share": share(same["n_trades"]),
+        "close_equal_share": share(same["close"]),
+        "ohlc_equal_share": share(same[fields].all(axis=1)),
         "volume_max_rel_diff": float(vol_rel.max()) if len(j) else None,
+        "mismatch_minutes": len(bad),
+        "mismatch_list": bad[:20],
     }
 
 
@@ -598,25 +617,79 @@ def cmd_check(a):
     return 0 if ok else 1
 
 
-def day_problems(rec):
-    """Reasons why one finished day cannot be trusted."""
-    out = []
+def recheck_day(store, symbol, date, raw, rec):
+    """Download only the klines of one finished day and compare them with the stored minutes again."""
+    import requests
+    stem = f"{symbol}-1m-{date}"
+    url, dest = f"{BASE}/klines/{symbol}/1m/{stem}.zip", os.path.join(raw, stem + ".zip")
+    try:
+        if http_download(url, dest) == 404:
+            raise RuntimeError("klines file not found")
+        cs = requests.get(url + ".CHECKSUM", timeout=30)
+        cs.raise_for_status()
+        if cs.text.split()[0].strip().lower() != sha256_file(dest):
+            raise RuntimeError("klines checksum mismatch")
+        minute = pd.read_parquet(paths(store, symbol, date)[0], columns=["ts_utc", "has_trades", "open", "high", "low", "close", "volume", "n_trades"])
+        return {**rec, "crosscheck": crosscheck(minute, read_klines(dest)), "rechecked_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+    finally:
+        if os.path.exists(dest):
+            os.remove(dest)
+
+
+def recheck_todo(a):
+    return [(k, r) for k, r in sorted(read_manifest(a.store).items())
+            if r["status"] == "ok" and "ohlc_equal_share" not in (r.get("crosscheck") or {})]
+
+
+def cmd_recheck(a):
+    """Bring days checked by an older version up to the exact klines check. Resumable; raw trades are not needed."""
+    setup_logging(a.store, "recheck")
+    raw, todo = raw_folder(a), recheck_todo(a)
+    os.makedirs(raw, exist_ok=True)
+    logging.info("days to compare again: %d", len(todo))
+    failed = 0
+    with ThreadPoolExecutor(max_workers=a.workers) as pool:
+        futs = {pool.submit(recheck_day, a.store, s, d, raw, rec): (s, d) for (s, d), rec in todo}
+        for i, f in enumerate(as_completed(futs), start=1):
+            try:
+                log_manifest(a.store, f.result())
+            except Exception as e:
+                failed += 1
+                logging.error("%s %s: %r", *futs[f], e)
+            if i % 200 == 0 or i == len(todo):
+                logging.info("[%d/%d] compared, %d failed", i, len(todo), failed)
+    shutil.rmtree(raw, ignore_errors=True)
+    return 2 if failed else 0
+
+
+def day_problems(rec, known=None):
+    """(problems, notes) of one finished day. `known` is its entry in data.yaml known_kline_differences."""
+    problems, notes = [], []
     if rec["qc"]["bad_values"]:
-        out.append(f"{rec['qc']['bad_values']} trades with invalid price or quantity")
+        problems.append(f"{rec['qc']['bad_values']} trades with invalid price or quantity")
+    if rec["qc"].get("repeated_rows_dropped"):
+        notes.append(f"{rec['qc']['repeated_rows_dropped']} repeated rows in the Binance file were dropped")
     cc = rec.get("crosscheck")
-    if cc:
-        if cc.get("n_trades_equal_share") not in (1.0, None) or cc.get("close_equal_share") not in (1.0, None):
-            out.append("klines mismatch in trade count or close")
-        if (cc.get("volume_max_rel_diff") or 0) > VOLUME_TOL:
-            out.append("klines mismatch in volume")
-        if cc.get("minutes_lost"):
-            out.append(f"{cc['minutes_lost']} minutes have klines trades but no raw trades")
-    return out
+    if not cc:
+        problems.append("never compared with the klines")
+    elif "ohlc_equal_share" not in cc:
+        problems.append("compared by an older, looser check: run `recheck`")
+    else:
+        if cc["minutes_lost"]:
+            problems.append(f"{cc['minutes_lost']} minutes have klines trades but no raw trades")
+        if cc["mismatch_minutes"]:
+            text = f"{cc['mismatch_minutes']} minutes differ from the klines: {', '.join(cc['mismatch_list'])}"
+            if known and cc["mismatch_list"] == known["minutes"] and cc["mismatch_minutes"] == len(known["minutes"]):
+                notes.append(f"{text} (known: {known['reason']})")
+            else:
+                problems.append(text)
+    return problems, notes
 
 
 def cmd_verify(a):
     """Every requested day must be present, finished and equal to the klines. No data is a problem too."""
     man = read_manifest(a.store)
+    known = config.load("data")["bar_store"]["known_kline_differences"]
     problems = 0
     symbols = a.symbols or sorted({s for s, _ in man})
     if not symbols:
@@ -653,9 +726,12 @@ def cmd_verify(a):
                 print(f"   id jump between {prev[0]} and {d}: {prev[1]} -> {r['qc']['id_first']}")
                 problems += 1
             prev = (d, r["qc"]["id_last"])
-            for reason in day_problems(r):
-                print(f"   {d}: {reason}")
-                problems += 1
+            found, notes = day_problems(r, known.get(sym, {}).get(d))
+            for reason in found:
+                print(f"   PROBLEM {d}: {reason}")
+            for note in notes:
+                print(f"   note {d}: {note}")
+            problems += len(found)
             q = r["qc"]
             if q["id_missing_total"] or q["id_duplicates"] or q["time_decreasing"] or q["minutes_missing"]:
                 print(f"   note {d}: missing_ids={q['id_missing_total']} dup={q['id_duplicates']} tback={q['time_decreasing']} empty_minutes={q['minutes_missing']}")
@@ -669,16 +745,19 @@ def _listdir(path):
 
 def download_allowed(a):
     """Raw trades are only downloaded on Colab, unless the user says so explicitly."""
+    mb = APPROX_RAW_MB_PER_DAY
     if a.cmd == "day":
         if a.local_trades:
             return True
         n_days = 1
+    elif a.cmd == "recheck":
+        n_days, mb = len(recheck_todo(a)), APPROX_KLINES_MB_PER_DAY
     elif a.cmd == "run":
         end = dt.date.fromisoformat(a.end) if a.end else dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=1)
         n_days = max((end - dt.date.fromisoformat(a.start)).days + 1, 0) * len(a.symbols)
     else:
         return True
-    print(f"expected download: up to {n_days} symbol-days, about {n_days * APPROX_RAW_MB_PER_DAY / 1000:.2f} GB (finished days are skipped)")
+    print(f"expected download: up to {n_days} symbol-days, about {n_days * mb / 1000:.2f} GB (finished days are skipped)")
     if a.allow_download or os.environ.get("C03_RUNTIME", "").lower() == "colab":
         return True
     print("BLOCKED: raw downloads run on Colab. Add --allow-download only if you really want this on the laptop.")
@@ -698,24 +777,26 @@ def build_parser():
     r.add_argument("--prefetch", type=int, default=2)
     r.add_argument("--download-workers", type=int, default=2); r.add_argument("--min-free-gb", type=float, default=5.0)
     r.add_argument("--recheck-missing", action="store_true")
-    for p in (d, r):
+    k = sub.add_parser("recheck", help="compare finished days with the klines again (small download)")
+    k.add_argument("--workers", type=int, default=8)
+    for p in (d, r, k):
         p.add_argument("--raw-dir", help="local folder for temporary downloads (use /content on Colab, never Drive)")
         p.add_argument("--allow-download", action="store_true")
     c = sub.add_parser("check", help="can this machine reach Binance Vision?")
     v = sub.add_parser("verify", help="check the finished store")
     v.add_argument("--symbols", nargs="+"); v.add_argument("--start"); v.add_argument("--end")
-    for p in (d, r, c, v):
+    for p in (d, r, k, c, v):
         p.add_argument("--store", help="default: C03_DATA_DIR/barstore_v2")
     return ap
 
 
 def main(argv=None):
     a = build_parser().parse_args(argv)
-    if not download_allowed(a):
-        return 3
     if a.store is None and a.cmd != "check":
         a.store = str(c03_paths.data_dir() / "barstore_v2")
-    return {"day": cmd_day, "run": cmd_run, "verify": cmd_verify, "check": cmd_check}[a.cmd](a)
+    if not download_allowed(a):
+        return 3
+    return {"day": cmd_day, "run": cmd_run, "recheck": cmd_recheck, "verify": cmd_verify, "check": cmd_check}[a.cmd](a)
 
 
 if __name__ == "__main__":

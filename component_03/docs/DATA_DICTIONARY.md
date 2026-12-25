@@ -21,7 +21,7 @@ Verified against Binance's own 1m klines for every day (trade count, close, volu
 | spacing | gap_min_us, gap_med_us, gap_max_us, zero_gap_share | time between consecutive trades (microseconds; ms data are x1000) and share of gaps equal to 0 |
 | patterns | n_side_switches, max_buy_run, max_sell_run | changes of taker side; longest run of consecutive taker-buys / taker-sells |
 |  | n_unique_qty, max_same_qty_count, same_qty_share | distinct trade sizes; most repeated size; 1 - unique/n_trades |
-| quality | qc_missing_ids, qc_dup_ids, qc_time_back, qc_flag | trade-id gaps, duplicate ids, time going backwards in that minute; qc_flag = any of them |
+| quality | qc_missing_ids, qc_dup_ids, qc_time_back, qc_flag | trade-id gaps, duplicate ids, time going backwards in that minute, counted after fully identical repeated rows are dropped; qc_flag = any of them |
 
 ## bars_1s (sparse, one row per second with trades)
 ts_utc, open, high, low, close, volume, buy_volume, n_trades, n_large (tier 1), q_max.
@@ -31,3 +31,7 @@ Insurance table: new minute/window aggregates can be built from it later without
 - Timestamps: ms until 2024-12-31, microseconds from 2025-01-01; both normalised (report keeps the original unit).
 - L2 (spread, depth, order-book activity) is a separate table (CryptoHFTData, from 2025-06-28).
 - Raw trades are deleted after each day; only these two tables are kept (about 0.15 MB + 1-2 MB per symbol-day).
+- Rows of a Binance file that are identical in every field (same trade id, price, size, time, side) are one trade and are counted once.
+  Found on two days: ETHUSDT 2026-04-29 (34,000 rows) and 2026-07-24 (259,000 rows).
+- Known klines difference: BTCUSDT 2021-12-24, 04:59 and 05:00 (see `configs/data.yaml`).
+- 2023-03-24: 152 minutes without trades on both symbols, in the raw trades and in the klines.
