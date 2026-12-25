@@ -24,6 +24,10 @@
 | 2026-12-25 | S-R1 repair round 1: F1 is learned from the real calibration pumps (A replays their trade pattern, B is a parametric model) | round 0 failed (AUC 1.0): our price rose too smoothly and without large trades |
 | 2026-12-25 | Same-coin test H-SR1c added, H-SR1 kept and reported as failed | altcoins and BTC/ETH differ even without a pump (AUC 0.998), so H-SR1 measures the coin type |
 | 2026-12-25 | No repair round 2 | A misses the limit narrowly (0.823), B passes (0.783); more tuning on the same 51 events would overfit the test |
+| 2026-12-25 | Three detectors of different kinds: autoencoder (normal data only), XGBoost, transformer; three seeds each | a family missed by one can be caught by another; seeds show how stable a result is |
+| 2026-12-25 | Models are compared by event recall at 2 false episodes per symbol-day, no point adjustment | point adjustment lets random scores look good |
+| 2026-12-25 | Rehearsal on the 52 real pumps of late 2019 right after S3 (protocol M1, section 11) | a weakness on real data shows early, while the 2020+ hold-out stays closed |
+| 2026-12-25 | On altcoins, earlier minutes without trades count as usual (z = 0) | the median coin has a complete 10-minute window in only 2% of its minutes |
 
 ## Open
 | Question | Needed by |

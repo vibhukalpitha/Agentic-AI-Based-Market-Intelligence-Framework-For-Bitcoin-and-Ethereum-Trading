@@ -11,11 +11,13 @@ from c03.common import config
 
 
 def past_statistics(window):
-    """Median and scale of each column of a [minutes, features] array, ignoring NaN rows."""
-    med = np.median(window, axis=0)
-    dev = np.abs(window - med)
-    mad = 1.4826 * np.median(dev, axis=0)
-    return med, np.where(mad > 0, mad, 1.2533 * dev.mean(axis=0))
+    """Median and scale of each column of a [minutes, features] array without NaN."""
+    w = np.ascontiguousarray(window.T)
+    med = np.median(w, axis=1)
+    dev = np.abs(w - med[:, None])
+    mean_dev = dev.mean(axis=1)
+    mad = 1.4826 * np.median(dev, axis=1)
+    return med, np.where(mad > 0, mad, 1.2533 * mean_dev)
 
 
 def normalise(features, min_valid_share=None):

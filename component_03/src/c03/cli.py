@@ -39,12 +39,20 @@ def main(argv=None):
         if argv[:1] == ["synth"]:
             from c03.synth import build
             return build.main(argv[1:])
+        if argv[:1] == ["features"]:
+            from c03.features import build
+            return build.main(argv[1:])
+        if argv[:1] == ["models"]:
+            from c03.models import train
+            return train.main(argv[1:])
         ap = argparse.ArgumentParser(prog="c03", description="C03 IntegritySense")
         sub = ap.add_subparsers(dest="cmd", required=True)
         sub.add_parser("info", help="show configs and folders").set_defaults(fn=cmd_info)
         sub.add_parser("test", help="run the tests; extra options go to pytest").set_defaults(fn=cmd_test)
         sub.add_parser("barstore", help="build and verify the Bar Store: day, run, check, verify")
         sub.add_parser("synth", help="synthetic events: plan, days, pumps, realism, pack")
+        sub.add_parser("features", help="normalised features: history, injected")
+        sub.add_parser("models", help="train and compare the detectors (protocol M1): train, report, pack")
         p = sub.add_parser("pack-1m", help="zip bars_1m for the one laptop download")
         p.add_argument("--store")
         p.add_argument("--out")

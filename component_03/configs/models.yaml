@@ -1,6 +1,22 @@
-status: proposal        # fixed in protocol M1 (S3)
-window_minutes: {primary: 15, dev_candidates: [10, 15, 30]}
+status: frozen          # frozen 2026-12-25 with protocol M1, before any training
+window_candidates: [10, 15, 30]     # minutes; one common length is picked on DEV
 seeds: [0, 1, 2]
-detectors: [autoencoder, xgboost, transformer]
-transformer: {layers: 2, heads: 4}
-baselines: [rolling_zscore_max, isolation_forest, best_single_detector, one_liner]
+train_version: A
+data:
+  normal_windows: 200000            # clean TRAIN minutes, stress hours included, for the supervised models
+  autoencoder_windows: 400000       # clean TRAIN minutes without stress hours
+  validation_every: 6               # every 6th day only steers early stopping
+  positive_share: 0.2               # total weight of event minutes; every event weighs the same
+  stress_quantile: 0.99             # hours with the highest realised volatility, limit taken from TRAIN
+autoencoder: {hidden: [128, 32], lr: 0.001, batch: 2048, epochs: 40, patience: 4}
+xgboost: {max_depth: 6, learning_rate: 0.05, n_estimators: 1500, patience: 50, subsample: 0.8, colsample_bytree: 0.5, min_child_weight: 5}
+transformer: {width: 64, heads: 4, layers: 2, dropout: 0.1, lr: 0.0005, weight_decay: 0.01, batch: 1024, epochs: 30, patience: 4}
+isolation_forest: {trees: 300, windows: 100000}
+out_of_fold: {folds: 5, embargo_days: 1, clean_windows: 100000}
+learning_curve: [0.25, 0.5]         # the full set is the main model
+evaluation:
+  budgets_per_day: [1, 2, 4]        # false episodes per symbol-day on clean DEV days
+  primary_budget: 2
+  episode_gap_minutes: 5
+  grace_minutes: 2                  # an alert this long after the end still counts
+  bootstrap: 2000

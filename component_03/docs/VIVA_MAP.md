@@ -10,6 +10,10 @@
 | Where do the pump sizes come from? | `src/c03/synth/pumps.py` `measure` | `python -m c03 synth calibrate`, table in `results/S2.md` |
 | How are features computed and scaled? | `src/c03/features/` | `tests/unit/test_features.py` (slow reference) |
 | Can a feature see the future? | `features/normalise.py` | `tests/leakage/test_no_future.py` |
+| How does each model work? | `src/c03/models/autoencoder.py`, `xgb.py`, `transformer.py`; simple rules in `baselines.py` | `tests/integration/test_models.py` |
+| What does a model get as training data? | `src/c03/models/dataset.py` | `test_training_set_has_no_dev_day_no_tail_and_equal_events` |
+| How is a detector judged? | `src/c03/models/evaluate.py`, `protocols/M1_models.md` | `tests/unit/test_evaluate.py` |
+| Does it work on real manipulation? | `src/c03/models/pump_check.py` (rehearsal, 2019 pumps); V2 follows in S6 | `test_pump_rehearsal_finds_a_planted_burst` |
 | Why was this choice made? | `docs/DECISIONS.md` | |
 | What was fixed before seeing results? | `protocols/` | |
 
