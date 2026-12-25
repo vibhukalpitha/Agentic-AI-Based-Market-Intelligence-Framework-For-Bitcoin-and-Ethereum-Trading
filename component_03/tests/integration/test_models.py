@@ -110,7 +110,7 @@ def test_whole_protocol_runs_resumes_and_packs(small, capsys, monkeypatch):
     assert cli.main(["models", "train"]) == 0
     folder = paths.models_dir() / "m1"
     first = json.loads((folder / "result_M1.json").read_text())
-    assert first["window_minutes"] == 5 and set(first["detectors"]) == set(train.MAIN + train.BASELINES)
+    assert first["libraries"]["scikit-learn"] and first["window_minutes"] == 5 and set(first["detectors"]) == set(train.MAIN + train.BASELINES)
     assert set(first["hypotheses"]) == {"best_baseline", "H-M1", "H-M2", "H-M3", "H-M4", "H-M5"}
     oof = pd.read_parquet(folder / "out_of_fold.parquet")
     assert oof[["autoencoder_s0", "xgboost_s1", "transformer_s1"]].notna().all().all()

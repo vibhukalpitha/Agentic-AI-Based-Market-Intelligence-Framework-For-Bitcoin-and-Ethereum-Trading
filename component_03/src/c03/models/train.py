@@ -19,6 +19,7 @@ import pandas as pd
 from c03.common import config, paths
 from c03.common import logging as c03_logging
 from c03.common.hashing import sha256_config
+from c03.common.versions import libraries
 from c03.features import build
 from c03.models import evaluate, pump_check
 from c03.models.base import read_json, write_json
@@ -123,7 +124,7 @@ class Run:
     # ------------------------------------------------------------ protocol M1
     def protocol(self):
         seeds, B, boot = self.cfg["seeds"], self.ev["primary_budget"], self.ev["bootstrap"]
-        out = {"protocol": "M1", "settings": settings(), "dev": {"clean_symbol_days": self.n_clean_days, "events": {v: len(e) for v, e in self.events.items()}}}
+        out = {"protocol": "M1", "settings": settings(), "libraries": libraries(), "dev": {"clean_symbol_days": self.n_clean_days, "events": {v: len(e) for v, e in self.events.items()}}}
 
         choice = {W: {n: float(self.found([self.model(n, W, seeds[0])], W).mean()) for n in MAIN} for W in self.cfg["window_candidates"]}
         W = max(choice, key=lambda k: np.mean(list(choice[k].values())))
@@ -237,7 +238,7 @@ def markdown(r):
     d, h = r["detectors"], r["hypotheses"]
     word = lambda p: "not measured" if p is None else "passed" if p else "**FAILED**"
     lines = ["# S3 Models: result of protocol M1 (DEV)", "", f"Window: {r['window_minutes']} minutes. Clean DEV days: {r['dev']['clean_symbol_days']} symbol-days. "
-             f"Injected DEV events: {r['dev']['events']['A']} (A), {r['dev']['events']['B']} (B). Settings {r['settings'][:12]}.", "",
+             f"Injected DEV events: {r['dev']['events']['A']} (A), {r['dev']['events']['B']} (B). Settings {r['settings'][:12]}. Libraries: " + ", ".join(f"{k} {v}" for k, v in r["libraries"].items()) + ".", "",
              "## Event recall at 2 false episodes per symbol-day", "| Detector | Version A (95% CI) | Version B | at 1 / 4 per day (A) | Median delay, min | PR-AUC (A) |", "|---|---|---|---|---|---|"]
     for n, v in d.items():
         b = v["A"]["recall_by_budget"]

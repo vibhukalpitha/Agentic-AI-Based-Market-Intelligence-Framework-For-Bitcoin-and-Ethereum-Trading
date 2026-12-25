@@ -22,6 +22,7 @@ import pandas as pd
 from c03.common import config, downloads, paths
 from c03.common import logging as c03_logging
 from c03.common.hashing import sha256_config
+from c03.common.versions import libraries
 from c03.data import barstore, pack
 from c03.synth import injectors, plan, pump_model, pumps, realism
 
@@ -233,6 +234,7 @@ def cmd_realism(a):
     result = realism.report(list(_real_fingerprints(root, "calibration").values()), list(real.values()), clean(synthetic), clean(normal), changed, checked, controls)
     result["repair_round"] = config.load("synth")["repair_round"]
     result["synth_config"] = sha256_config(config.load("synth"))
+    result["libraries"] = libraries()
     (root / "realism_S-R1.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result, indent=2))
     return 0
