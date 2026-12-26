@@ -1,0 +1,4 @@
+status: frozen          # frozen 2026-12-26 with repair round 1 of protocol M1 (H-M4 failed: more training events)
+seed: 20261226          # own seed; the 140 days of synth.yaml stay as they are
+versions: [A]           # version B is only a test of injector dependence
+train_days: 120         # extra TRAIN symbol-days, BTC and ETH in turn, no date used twice

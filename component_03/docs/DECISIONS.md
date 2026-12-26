@@ -31,6 +31,8 @@
 | 2026-12-25 | On altcoins, earlier minutes without trades count as usual (z = 0) | the median coin has a complete 10-minute window in only 2% of its minutes |
 | 2026-12-25 | Official component name: AI-Based Market Integrity Intelligence Engine | chosen by the author; code names stay |
 | 2026-12-25 | Order after M1 round 0: real-pump rehearsal, then one repair round, then out-of-fold scores | one round can answer both H-M4 and the rehearsal; out-of-fold models would have to be trained twice otherwise |
+| 2026-12-26 | Repair round 1 of M1: 120 extra TRAIN days, and a comparison of training with and without the most volatile hours as normal examples | real pumps were missed because crash hours taught the models that violent price moves are normal |
+| 2026-12-26 | The 52 pumps of late 2019 are development data from now on | they help to choose the arm of round 1; V2 uses only the pumps from 2020 onward |
 
 ## Open
 | Question | Needed by |

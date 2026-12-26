@@ -3,6 +3,7 @@
   calibrate  measure the real pumps of the calibration period and save them as templates for F1
   plan     show how many events each split gets
   days     download the chosen days, add events (versions A and B), rebuild their minutes
+           (--extra: the additional TRAIN days of repair round 1 of protocol M1)
   pumps    download the real pump events before 2020 with 7 days of history, build their minutes
   controls inject F1 into the same coins one day before each real pump (hypothesis H-SR1c)
   realism  protocol S-R1, writes realism_S-R1.json
@@ -76,10 +77,10 @@ def _model(root):
     return pump_model.PumpModel.load(root)
 
 
-def _is_current(file):
-    """Built with exactly the present synth settings?"""
+def _is_current(file, expected=None):
+    """Built with exactly the present settings?"""
     import pyarrow.parquet as pq
-    return file.exists() and (pq.read_schema(file).metadata or {}).get(b"synth_config", b"").decode() == sha256_config(config.load("synth"))
+    return file.exists() and (pq.read_schema(file).metadata or {}).get(b"synth_config", b"").decode() == (expected or plan.settings_hash())
 
 
 def cmd_plan(a):
@@ -90,26 +91,28 @@ def cmd_plan(a):
 
 
 def cmd_days(a):
-    root, events = a.root, plan.build_plan()
+    root, stamp = paths.injected_dir(a.extra), plan.settings_hash(a.extra)
+    events = plan.build_extension() if a.extra else plan.build_plan()
+    versions = list(events["version"].unique())
     keys = [k for k in events[["symbol", "date"]].drop_duplicates().itertuples(index=False, name=None)
-            if not all(_is_current(f) for v in config.load("synth")["versions"] for f in _files(root, v, *k))]
+            if not all(_is_current(f, stamp) for v in versions for f in _files(root, v, *k))]
     keys = keys[:a.limit]
     if not downloads.allowed(f"{len(keys)} symbol-days", len(keys) * barstore.APPROX_RAW_MB_PER_DAY / 1000, a.allow_download):
         return 3
-    model = _model(root)
+    model = _model(a.root)
     raw, failed = os.path.join(a.raw_dir or root, barstore.RAW_SUBDIR), 0
     for i, ((symbol, date), res) in enumerate(_prefetch(keys, lambda k: barstore.fetch_day(raw, *k), 2), start=1):
         try:
             if res["status"] != "downloaded":
                 raise RuntimeError(res)
             trades = barstore.read_trades(res["trades_zip"])
-            for version in config.load("synth")["versions"]:
+            for version in versions:
                 chosen = events[(events.symbol == symbol) & (events.date == date) & (events.version == version)]
                 mixed, table = injectors.inject(trades, date, symbol, chosen, model)
                 minute, _, _ = barstore.compute_bars(mixed, date, symbol)
                 bars_file, event_file = _files(root, version, symbol, date)
-                barstore.write_parquet_atomic(minute, str(bars_file), {"schema": barstore.SCHEMA_VERSION, "injected": version, "synth_config": sha256_config(config.load("synth"))})
-                barstore.write_parquet_atomic(table, str(event_file), {"injected": version, "synth_config": sha256_config(config.load("synth"))})
+                barstore.write_parquet_atomic(minute, str(bars_file), {"schema": barstore.SCHEMA_VERSION, "injected": version, "synth_config": stamp})
+                barstore.write_parquet_atomic(table, str(event_file), {"injected": version, "synth_config": stamp})
             log.info("[%d/%d] %s %s ok", i, len(keys), symbol, date)
         except Exception as e:
             failed += 1
@@ -251,6 +254,7 @@ def main(argv=None):
     ap.add_argument("cmd", choices=["calibrate", "plan", "days", "pumps", "controls", "realism", "pack"])
     ap.add_argument("--raw-dir", help="local folder for temporary downloads (use /content on Colab)")
     ap.add_argument("--allow-download", action="store_true")
+    ap.add_argument("--extra", action="store_true", help="days: build the extra TRAIN days of configs/extension.yaml")
     ap.add_argument("--limit", type=int, help="only the first N items, for a quick trial")
     a = ap.parse_args(argv)
     c03_logging.setup()

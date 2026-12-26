@@ -174,3 +174,14 @@ def test_natural_strength_works_on_a_small_coin(model):
 def test_plan_did_not_move_with_the_repair(full_plan):
     """Repair round 1 changed how F1 looks, not where any event is."""
     assert sha256_config(full_plan.to_dict("list")).startswith("b1796f728d69")
+
+
+def test_extra_days_are_new_train_days_and_keep_the_plan(full_plan):
+    extra, cfg = plan.build_extension(), config.load("extension")
+    assert len(extra) == cfg["train_days"] * config.load("synth")["events_per_day"] and set(extra.split) == {"TRAIN"} and set(extra.version) == {"A"}
+    assert not set(extra.date) & set(full_plan.date) and extra.date.nunique() == cfg["train_days"] and extra.date.max() <= config.load("splits")["splits"]["TRAIN"]["end"]
+    assert not set(extra.seed.map(tuple)) & set(full_plan.seed.map(tuple)) and extra.event_id.is_unique
+    counts = extra.groupby(["family", "level"]).size()
+    assert counts.max() - counts.min() <= 1
+    pd.testing.assert_frame_equal(extra, plan.build_extension())
+    assert plan.settings_hash() != plan.settings_hash(True)

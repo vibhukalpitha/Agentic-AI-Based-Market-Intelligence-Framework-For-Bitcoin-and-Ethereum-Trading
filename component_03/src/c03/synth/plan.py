@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from c03.common import config
+from c03.common.hashing import sha256_config
 
 
 def split_days(name, exclude=()):
@@ -22,27 +23,44 @@ def longest(family, spec):
     return 8 if family == "F1_pump_dump" else max(spec.get("minutes", [1]))      # keeps the frozen event places
 
 
+def _split_rows(rng, split, index, pool, n_days, versions, seed, prefix):
+    """The events of one split: days spread over the pool, families and levels in balanced random order."""
+    cfg, symbols = config.load("synth"), config.load("data")["symbols"]
+    combos = list(itertools.product(cfg["families"], cfg["levels"]))
+    slot, rows = (1440 - cfg["first_minute"]) // cfg["events_per_day"], []
+    block = np.array_split(np.arange(len(pool)), n_days)                  # spread the days over the whole split
+    days = [pool[rng.choice(b)] for b in block]
+    need = n_days * cfg["events_per_day"]
+    queue = [combos[i] for _ in range(-(-need // len(combos))) for i in rng.permutation(len(combos))][:need]
+    for i, day in enumerate(days):
+        for j in range(cfg["events_per_day"]):
+            family, level = queue.pop()
+            room = slot - cfg["min_gap_minutes"] - longest(family, cfg["families"][family])
+            start = cfg["first_minute"] + j * slot + int(rng.integers(0, room))
+            for v, version in enumerate(versions):
+                rows.append({"event_id": f"{prefix}-{i:03d}-{j}-{version}", "split": split, "symbol": symbols[i % len(symbols)],
+                             "date": day, "version": version, "family": family, "level": level, "start_minute": start,
+                             "seed": [seed, index, i, j, v]})
+    return rows
+
+
 def build_plan(exclude=("2023-03-24",)):
     """One row per event and version. A and B share the slot, family and level but not the random draws."""
     cfg = config.load("synth")
-    symbols = config.load("data")["symbols"]
-    rng = np.random.default_rng(cfg["seed"])
-    combos = list(itertools.product(cfg["families"], cfg["levels"]))
-    slot = (1440 - cfg["first_minute"]) // cfg["events_per_day"]
-    rows = []
-    for split, n_days in cfg["days_per_split"].items():
-        pool = split_days(split, exclude)
-        block = np.array_split(np.arange(len(pool)), n_days)              # spread the days over the whole split
-        days = [pool[rng.choice(b)] for b in block]
-        need = n_days * cfg["events_per_day"]
-        queue = [combos[i] for _ in range(-(-need // len(combos))) for i in rng.permutation(len(combos))][:need]
-        for i, day in enumerate(days):
-            for j in range(cfg["events_per_day"]):
-                family, level = queue.pop()
-                room = slot - cfg["min_gap_minutes"] - longest(family, cfg["families"][family])
-                start = cfg["first_minute"] + j * slot + int(rng.integers(0, room))
-                for v, version in enumerate(cfg["versions"]):
-                    rows.append({"event_id": f"{split}-{i:03d}-{j}-{version}", "split": split, "symbol": symbols[i % len(symbols)],
-                                 "date": day, "version": version, "family": family, "level": level, "start_minute": start,
-                                 "seed": [cfg["seed"], list(cfg["days_per_split"]).index(split), i, j, v]})
+    rng, rows = np.random.default_rng(cfg["seed"]), []
+    for index, (split, n_days) in enumerate(cfg["days_per_split"].items()):
+        rows += _split_rows(rng, split, index, split_days(split, exclude), n_days, cfg["versions"], cfg["seed"], split)
     return pd.DataFrame(rows)
+
+
+def build_extension(exclude=("2023-03-24",)):
+    """Extra TRAIN days (repair round 1 of protocol M1). No date of the first plan is used again."""
+    cfg = config.load("extension")
+    pool = split_days("TRAIN", {*exclude, *build_plan()["date"]})
+    return pd.DataFrame(_split_rows(np.random.default_rng(cfg["seed"]), "TRAIN", 0, pool, cfg["train_days"], cfg["versions"], cfg["seed"], "EXTRA"))
+
+
+def settings_hash(extension=False):
+    """Stamp of every injected file: it says which settings built it."""
+    synth = config.load("synth")
+    return sha256_config({"synth": synth, "extension": config.load("extension")} if extension else synth)

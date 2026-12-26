@@ -18,6 +18,7 @@ from c03.common import logging as c03_logging
 from c03.common.hashing import sha256_config
 from c03.data import barstore
 from c03.features import normalise, trade_features
+from c03.synth import plan
 
 SPAWN = get_context("spawn")            # same behaviour on Windows and Linux, no hang when threads are running
 log = logging.getLogger("c03.features")
@@ -80,7 +81,7 @@ def labels(events, minutes=1440):
     return inside, tail
 
 
-def build_injected_day(store, injected, out, version, symbol, date):
+def build_injected_day(store, injected, out, stamp, version, symbol, date):
     d0 = dt.date.fromisoformat(date)
     before = read_days(store, symbol, [(d0 - dt.timedelta(days=k)).isoformat() for k in range(CONTEXT_DAYS, 0, -1)])
     name = f"{symbol}_{date}.parquet"
@@ -90,7 +91,7 @@ def build_injected_day(store, injected, out, version, symbol, date):
     inside, tail = labels(events)
     z["event_id"] = np.where(inside >= 0, events["event_id"].to_numpy(object)[inside], None)
     z["tail"] = tail & (inside < 0)
-    barstore.write_parquet_atomic(z, str(Path(out) / "injected" / version / name), {"features": settings_hash(), "synth_config": sha256_config(config.load("synth"))})
+    barstore.write_parquet_atomic(z, str(Path(out) / "injected" / version / name), {"features": settings_hash(), "synth_config": stamp})
 
 
 def is_current(file, **expected):
@@ -110,19 +111,19 @@ def cmd_history(a, store, out):
 
 
 def cmd_injected(a, store, out):
-    injected = paths.data_dir() / "barstore_v2_injected"
-    synth, todo = sha256_config(config.load("synth")), []
-    for version in config.load("synth")["versions"]:
-        for f in sorted((injected / version / "events").glob("*.parquet")):
-            symbol, date = f.stem.split("_")
+    todo = []
+    for extension in (False, True):
+        injected, stamp = paths.injected_dir(extension), plan.settings_hash(extension)
+        for f in sorted(injected.glob("[AB]/events/*.parquet")):
+            version, (symbol, date) = f.parent.parent.name, f.stem.split("_")
             if split_of(np.array([date]))[0] not in OPEN_SPLITS:
                 continue
-            if not is_current(f, synth_config=synth):
-                raise FileNotFoundError(f"{f.name} was built with older synth settings: run the S2 cell first")
-            if not is_current(out / "injected" / version / f.name, features=settings_hash(), synth_config=synth):
-                todo.append((version, symbol, date))
+            if not is_current(f, synth_config=stamp):
+                raise FileNotFoundError(f"{f.name} was built with older synth settings: run the cell that builds the injected days first")
+            if not is_current(out / "injected" / version / f.name, features=settings_hash(), synth_config=stamp):
+                todo.append((injected, out, stamp, version, symbol, date))
     with ProcessPoolExecutor(2, mp_context=SPAWN) as pool:
-        jobs = [pool.submit(build_injected_day, store, injected, out, *t) for t in todo]
+        jobs = [pool.submit(build_injected_day, store, *t) for t in todo]
         for i, j in enumerate(jobs, start=1):
             j.result()
             if i % 20 == 0 or i == len(jobs):

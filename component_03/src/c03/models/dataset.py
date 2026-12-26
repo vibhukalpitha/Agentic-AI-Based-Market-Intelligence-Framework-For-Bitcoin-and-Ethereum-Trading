@@ -44,10 +44,10 @@ class Data:
     def events(self, version):
         """Event table of the injected days that are loaded."""
         from c03.common import paths
-        root = paths.data_dir() / "barstore_v2_injected" / version / "events"
         i = self.info[self.info.version == version]
         keys = i[["symbol", "date"]].drop_duplicates()
-        return pd.concat([pd.read_parquet(root / f"{s}_{d}.parquet") for s, d in keys.itertuples(index=False)], ignore_index=True)
+        find = lambda name: next(f for f in (paths.injected_dir(x) / version / "events" / name for x in (False, True)) if f.exists())
+        return pd.concat([pd.read_parquet(find(f"{s}_{d}.parquet")) for s, d in keys.itertuples(index=False)], ignore_index=True)
 
     def usable(self, ends, minutes):
         """Windows that lie inside one block and have no missing minute."""
@@ -71,11 +71,12 @@ class Data:
             m &= ~i["stress"].to_numpy(bool)
         return np.flatnonzero(m)
 
-    def training_set(self, days, minutes, version, seed=0, drop_family=None, supervised=True, clean_dates=None):
-        """(ends, label, weight, date). `days` = injected dates; clean minutes come from `clean_dates` (default: TRAIN)."""
+    def training_set(self, days, minutes, version, seed=0, drop_family=None, supervised=True, clean_dates=None, stress=True):
+        """(ends, label, weight, date). `days` = injected dates; clean minutes come from `clean_dates` (default: TRAIN).
+        `stress`: clean minutes of the most volatile hours count as normal examples of the supervised models."""
         cfg, i = config.load("models")["data"], self.info
         rng = np.random.default_rng([seed, 7])
-        base = self.clean_minutes(clean_dates, None if clean_dates is not None else "TRAIN", stress=supervised)
+        base = self.clean_minutes(clean_dates, None if clean_dates is not None else "TRAIN", stress=supervised and stress)
         n = cfg["normal_windows"] if supervised else cfg["autoencoder_windows"]
         normal = self.usable(np.sort(rng.choice(base, min(int(n * 1.1), len(base)), replace=False)), minutes)
         normal = np.sort(rng.permutation(normal)[:n])

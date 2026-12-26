@@ -58,6 +58,47 @@ Reading:
 - F3 (rush bursts) and F6 (slow drift) stay hard for every detector (recall at most 0.21).
 
 The run stopped after this result with a software error (a text type some pandas versions refuse), before the rehearsal of section 11. Fixed; no setting changed.
+A second run the next day reused the saved models, gave the same numbers and added the rehearsal:
+
+**Rehearsal on 52 real pumps, July to December 2019 (32 coins)**
+| Detector | Recall (95% CI) | Chance | Minus price-only rule |
+|---|---|---|---|
+| Autoencoder | 0.962 [0.898, 1.000] | 0.056 | -0.019 |
+| XGBoost | 0.654 [0.549, 0.769] | 0.030 | -0.327 |
+| Transformer | 0.596 [0.500, 0.673] | 0.026 | -0.385 |
+| largest absolute z | 1.000 [1.000, 1.000] | 0.032 | +0.019 |
+| volume rule | 0.962 [0.909, 1.000] | 0.038 | -0.019 |
+| Isolation Forest | 1.000 [1.000, 1.000] | 0.032 | +0.019 |
+| price only | 0.981 [0.932, 1.000] | 0.032 | |
+
+H-M6 **FAILED** for both supervised models: far above chance, but below the price-only rule.
+These pumps are large price jumps on small coins, so simple rules find nearly all of them. On the six synthetic families the same rules stay below 0.30.
+
+### Diagnosis (2026-12-26; not a test)
+Small models on 8 BTC/ETH TRAIN days with 64 sets of synthetic events, F1 built from pumps before 2018-10-24, checked on the 73 calibration-period pumps after that date.
+Neither the 52 rehearsal pumps nor the 2020+ pumps were used. XGBoost only, two seeds each; synthetic recall is measured on two held-out days.
+| Training | Synthetic recall | Real pumps found |
+|---|---|---|
+| calm normal days only | 0.73 | 0.92 |
+| + normal minutes of the May 2022 and November 2022 crash weeks | 0.82 | 0.71 |
+| the same without their most volatile 22% of hours | 0.80 | 0.89 |
+| 3 instead of 8 event sets per day, crash weeks included | 0.79 | 0.80 |
+| 3 event sets per day, and events also placed on crash days | 0.76 | 0.63 |
+1. **Cause.** Crash hours are "normal" examples, so the model learns that a violent price move alone is not suspicious. Real pumps are violent price moves.
+   This was a deliberate choice (section 3: the score should not be a volatility alarm); its price was not known before the rehearsal.
+2. More synthetic events alone raise synthetic recall but did not help on real pumps in this small check.
+3. Second, smaller cause: thinly traded coins give higher scores on normal minutes, which raises their common threshold. A threshold per coin found 0.02 to 0.05 more.
+   This belongs to the scoring stage and to the V2 protocol, not to this repair.
+
+## Repair round 1 (written 2026-12-26, before its training; settings in `configs/extension.yaml` and `configs/models.yaml`)
+1. **More TRAIN days** (section 8, because H-M4 failed): 120 extra symbol-days with 960 events, version A, own seed, no date of the first plan. DEV, CAL and TEST days do not change.
+2. **Two arms**, equal in everything else: `with_stress` (as before) and `without_stress` (the 1% most volatile hours of TRAIN are not used as normal examples of XGBoost and
+   the transformer; the autoencoder never used them). These hours stay in the clean DEV days, so false alarms in volatile hours still count against the budget.
+3. **Choice between the arms:** the higher mean of four numbers: DEV event recall (version A) and recall on the 52 rehearsal pumps, each for XGBoost and transformer, 3 seeds.
+   Synthetic and real events weigh the same (DESIGN CHOICE). The diagnosis suggests `without_stress` will win. From here on the 52 pumps are development data.
+4. Window stays 15. Then all hypotheses H-M1 to H-M6 are measured again on the chosen arm with unchanged limits. Round 0 stays in this file as it is.
+5. If H-M6 fails again, it is reported as failed. The fused score, which also contains the autoencoder, gets its own hypothesis on these pumps in the S4 protocol. The claim about real manipulation rests on V2 (2020 onward, S6).
 
 ## Changes after freeze
 - 2026-12-25, after round 0: the out-of-fold scores of section 9 are made once, after the last repair round, by a separate command (`models oof`). They are input for S4 and decide nothing here.
+- 2026-12-26: repair round 1 (first of at most 3), described above.

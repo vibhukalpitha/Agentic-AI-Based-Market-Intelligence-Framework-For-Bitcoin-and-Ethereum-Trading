@@ -47,7 +47,7 @@ def detector_class(name):
 
 def settings():
     """Everything a trained model depends on."""
-    return sha256_config({"models": config.load("models"), "features": build.settings_hash(), "synth": config.load("synth"), "splits": config.load("splits")})
+    return sha256_config({"models": config.load("models"), "features": build.settings_hash(), "synth": config.load("synth"), "extension": config.load("extension"), "splits": config.load("splits")})
 
 
 def load_model(folder):
@@ -58,9 +58,20 @@ def load_model(folder):
     return detector_class(m["detector"]).load(folder)
 
 
+def round_folder():
+    """Every repair round keeps its own models and results; round 0 stays in m1."""
+    r = config.load("models")["repair_round"]
+    return paths.models_dir() / (f"m1_round{r}" if r else "m1")
+
+
+def model_folder(folder, arm, tag, name, minutes, seed):
+    """Models that never see an event are the same in both arms and live in `shared`."""
+    return folder / (arm if detector_class(name).supervised else "shared") / tag / f"{name}_w{minutes}_s{seed}"
+
+
 class Run:
-    def __init__(self, data, folder):
-        self.data, self.folder = data, folder
+    def __init__(self, data, folder, arm):
+        self.data, self.folder, self.arm = data, folder, arm
         self.cfg, self.ev = config.load("models"), config.load("models")["evaluation"]
         self.version = self.cfg["train_version"]
         i = data.info
@@ -74,24 +85,25 @@ class Run:
 
     # ------------------------------------------------------------ training
     def model(self, name, minutes, seed, tag="main", days=None, drop_family=None, clean_dates=None):
-        folder = self.folder / tag / f"{name}_w{minutes}_s{seed}"
+        folder = model_folder(self.folder, self.arm, tag, name, minutes, seed)
         if (folder / "manifest.json").exists():
             if read_json(folder, "manifest.json")["settings"] == settings():
                 return load_model(folder)
             shutil.rmtree(folder)                         # trained with older settings
         cls, t0 = detector_class(name), time.time()
         ends, y, w, date = self.data.training_set(days or self.train_days, minutes, self.version, drop_family=drop_family,
-                                                  supervised=cls.supervised, clean_dates=clean_dates)
+                                                  supervised=cls.supervised, clean_dates=clean_dates,
+                                                  stress=self.cfg["data"]["stress_arms"][self.arm])
         all_days = np.unique(date)
         val = np.isin(date, all_days[:: self.cfg["data"]["validation_every"]])
         x = self.data.windows(ends, minutes)
         part = lambda a, m: None if a is None else a[m]
         m = cls().fit(x[~val], part(y, ~val), part(w, ~val), x[val], part(y, val), part(w, val), seed)
         m.save(folder)
-        write_json(folder, "manifest.json", {"detector": name, "window_minutes": minutes, "seed": seed, "tag": tag, "settings": settings(),
+        write_json(folder, "manifest.json", {"detector": name, "window_minutes": minutes, "seed": seed, "tag": tag, "arm": self.arm if cls.supervised else "shared", "settings": settings(),
                                              "windows": int(len(ends)), "event_windows": int(y.sum()) if y is not None else 0,
                                              "features": config.load("features")["groups"], "seconds": round(time.time() - t0, 1)})
-        log.info("trained %s/%s in %.0f s", tag, folder.name, time.time() - t0)
+        log.info("trained %s in %.0f s", folder.relative_to(self.folder), time.time() - t0)
         return m
 
     # ------------------------------------------------------------ scoring
@@ -198,43 +210,66 @@ class Run:
         return pd.concat(parts, ignore_index=True)
 
 
+def choose_arm(data, folder):
+    """Round 1: should the most volatile hours be normal examples? Highest mean of DEV recall and real-pump recall."""
+    cfg, out = config.load("models"), {}
+    W, files = cfg["window_candidates"][0], pump_files()
+    for arm in cfg["data"]["stress_arms"]:
+        run = Run(data, folder, arm)
+        models = {n: [run.model(n, W, s) for s in cfg["seeds"]] for n in SUPERVISED}
+        dev = {n: round(float(run.found(ms, W).mean()), 3) for n, ms in models.items()}
+        real = {n: v["recall"] for n, v in pump_check.run(files, models, W, cfg["evaluation"])["detectors"].items() if n in models}
+        out[arm] = {"dev_recall_A": dev, "real_pump_recall": real, "mean": round(float(np.mean([*dev.values(), *real.values()])), 4)}
+        log.info("%s: %s", arm, out[arm])
+    return max(out, key=lambda a: out[a]["mean"]), out
+
+
 def cmd_train(a):
-    folder = paths.models_dir() / "m1"
-    run = Run(Data(paths.data_dir() / "features"), folder)
-    result = run.protocol()
+    folder, data = round_folder(), Data(paths.data_dir() / "features")
+    extra = data.info.event_id.dropna()
+    built, wanted = extra[extra.str.startswith("EXTRA")].str.rsplit("-", n=2).str[0].nunique(), config.load("extension")["train_days"]
+    if built != wanted:
+        raise ValueError(f"{built} of {wanted} extra TRAIN days found: run the cell that builds the extra days first")
+    arm, arms = choose_arm(data, folder)
+    result = {**Run(data, folder, arm).protocol(), "arm": arm, "arms": arms}
     write_json(folder, "result_M1.json", result)
     print_result(result)
     return 0
 
 
 def cmd_oof(a):
-    folder = paths.models_dir() / "m1"
+    folder = round_folder()
     result = read_json(folder, "result_M1.json")
     if result["settings"] != settings():
         raise ValueError("result_M1.json belongs to other settings: run `models train` first")
-    oof = Run(Data(paths.data_dir() / "features"), folder).out_of_fold(result["window_minutes"])
+    oof = Run(Data(paths.data_dir() / "features"), folder, result["arm"]).out_of_fold(result["window_minutes"])
     oof.to_parquet(folder / "out_of_fold.parquet")
     print(f"out-of-fold scores: {len(oof)} minutes")
     return 0
 
 
-def cmd_pumps(a):
-    folder = paths.models_dir() / "m1"
-    cfg, W = config.load("models"), read_json(folder, "result_M1.json")["window_minutes"]
-    files = sorted((paths.data_dir() / "barstore_v2_injected" / "pumps").glob("realism_*.parquet"))
+def pump_files():
+    files = sorted((paths.injected_dir() / "pumps").glob("realism_*.parquet"))
     if not files:
         raise FileNotFoundError("no real pump files: run the S2 cell first")
-    models = {n: [load_model(folder / "main" / f"{n}_w{W}_s{s}") for s in (cfg["seeds"] if n in MAIN + ("isolation_forest",) else cfg["seeds"][:1])]
+    return files
+
+
+def cmd_pumps(a):
+    folder, cfg = round_folder(), config.load("models")
+    r = read_json(folder, "result_M1.json")
+    W = r["window_minutes"]
+    models = {n: [load_model(model_folder(folder, r["arm"], "main", n, W, s)) for s in (cfg["seeds"] if n in MAIN + ("isolation_forest",) else cfg["seeds"][:1])]
               for n in MAIN + BASELINES}
-    result = pump_check.run(files, models, W, cfg["evaluation"])
+    result = pump_check.run(pump_files(), models, W, cfg["evaluation"])
     write_json(folder, "result_pumps.json", {"settings": settings(), **result})
     print(pump_markdown(result))
     return 0
 
 
 def pump_markdown(r):
-    lines = ["", "## Rehearsal on real pumps, July to December 2019", f"{r['events']} pumps on {r['coins']} coins, no retraining. Same burden: 2 false episodes per coin-day. This is not the V2 result; "
-             "the pumps from 2020 onward stay closed until S6.", "", "| Detector | Recall (95% CI) | Chance | Minus price-only rule |", "|---|---|---|---|"]
+    lines = ["", "## Rehearsal on real pumps, July to December 2019", f"{r['events']} pumps on {r['coins']} coins, no retraining. Same burden: 2 false episodes per coin-day. These pumps also helped to "
+             "choose the training arm of round 1, so this is development data, not the V2 result; the pumps from 2020 onward stay closed until S6.", "", "| Detector | Recall (95% CI) | Chance | Minus price-only rule |", "|---|---|---|---|"]
     lines += [f"| {n} | {v['recall']:.3f} [{v['ci95'][0]:.3f}, {v['ci95'][1]:.3f}] | {v['chance']:.3f} | {v['above_price_only']:+.3f} |" for n, v in r["detectors"].items()]
     return "\n".join(lines + [""] + [f"H-M6 {n}: {'passed' if p else '**FAILED**'}" for n, p in r["H-M6"].items()]) + "\n"
 
@@ -266,11 +301,13 @@ def markdown(r):
     lines += ["", "## Unseen families (leave one out)", "| Family | " + " | ".join(f"{n} unseen / seen" for n in SUPERVISED) + " | best baseline |", "|---|---|---|---|"]
     lines += [f"| {f} | " + " | ".join(f"{h['H-M3'][n]['families'][f]['unseen']:.2f} / {h['H-M3'][n]['families'][f]['seen']:.2f}" for n in SUPERVISED) + f" | {h['H-M3']['xgboost']['families'][f]['best_baseline']:.2f} |" for f in families]
     lines += ["", f"Learning curve (share of TRAIN days: recall): {r['learning_curve']}", "", f"Window choice (seed 0): {r['window_choice']}"]
+    lines += ["", "## Volatile hours as normal examples?", "| Arm | DEV recall (A), xgboost / transformer | Real 2019 pumps, xgboost / transformer | Mean |", "|---|---|---|---|"]
+    lines += [f"| {n}{' (chosen)' if n == r['arm'] else ''} | " + " | ".join(" / ".join(f"{v[k][m]:.3f}" for m in SUPERVISED) for k in ("dev_recall_A", "real_pump_recall")) + f" | {v['mean']:.3f} |" for n, v in r["arms"].items()]
     return "\n".join(lines) + "\n"
 
 
 def cmd_report(a):
-    folder = paths.models_dir() / "m1"
+    folder = round_folder()
     text = markdown(read_json(folder, "result_M1.json"))
     if (folder / "result_pumps.json").exists():
         text += pump_markdown(read_json(folder, "result_pumps.json"))
@@ -281,10 +318,10 @@ def cmd_report(a):
 
 def cmd_pack(a):
     """The chosen main models, result and out-of-fold scores. Models of the checks stay in Drive."""
-    folder = paths.models_dir() / "m1"
-    w, out = read_json(folder, "result_M1.json")["window_minutes"], paths.data_dir() / "models_m1.zip"
+    folder = round_folder()
+    r, out = read_json(folder, "result_M1.json"), paths.data_dir() / "models_m1.zip"
     files = [f for f in (folder / "result_M1.json", folder / "result_pumps.json", folder / "out_of_fold.parquet") if f.exists()]
-    files += [f for f in sorted((folder / "main").rglob("*")) if f.is_file() and f"_w{w}_" in f.parent.name]
+    files += [f for arm in ("shared", r["arm"]) for f in sorted((folder / arm / "main").rglob("*")) if f.is_file() and f"_w{r['window_minutes']}_" in f.parent.name]
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
             z.write(f, f.relative_to(paths.models_dir()))
