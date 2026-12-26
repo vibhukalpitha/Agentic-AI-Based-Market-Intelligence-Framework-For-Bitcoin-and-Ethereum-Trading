@@ -39,6 +39,20 @@ class Net(nn.Module):
         """x: squashed z-values. Two log-odds per minute, in the order of JOBS."""
         return self.out(self.encoder(self.inp(x) + self.place, mask=self.past_only))
 
+    def newest(self, x):
+        """The same numbers as forward(x)[:, -1], about three times faster: the last layer only works for the newest minute."""
+        x = self.inp(x) + self.place
+        for k, layer in enumerate(self.encoder.layers):
+            attention, h, last = layer.self_attn, layer.norm1(x), k == len(self.encoder.layers) - 1
+            weight, bias, width = attention.in_proj_weight, attention.in_proj_bias, h.shape[-1]
+            heads = lambda t: t.unflatten(-1, (attention.num_heads, -1)).transpose(1, 2)
+            q = nn.functional.linear(h[:, -1:] if last else h, weight[:width], bias[:width])
+            keys, values = nn.functional.linear(h, weight[width:], bias[width:]).chunk(2, -1)
+            mixed = nn.functional.scaled_dot_product_attention(heads(q), heads(keys), heads(values), is_causal=not last)
+            x = (x[:, -1:] if last else x) + attention.out_proj(mixed.transpose(1, 2).flatten(2))
+            x = x + layer.linear2(nn.functional.gelu(layer.linear1(layer.norm2(x))))
+        return self.out(x)[:, 0]
+
 
 class SequenceTransformer(Detector):
     name = "sequence_transformer"
@@ -89,6 +103,10 @@ class SequenceTransformer(Detector):
         self.net = net.to("cpu").eval()
         return self
 
+    def both(self, x):
+        """[windows, 2] log-odds of the newest minute, in the order of JOBS."""
+        return torch_tools.predict(self.net, x, lambda net, b: net.newest(b), cpu_batch=64).reshape(-1, len(JOBS))
+
     def job(self, name):
         """The model seen as a detector with one score."""
         return Job(self, name)
@@ -114,4 +132,4 @@ class Job:
         self.model, self.minutes, self.k = model, model.minutes, JOBS.index(name)
 
     def score(self, x):
-        return torch_tools.predict(self.model.net, x, lambda net, b: net(b)[:, -1, self.k])
+        return self.model.both(x)[:, self.k]

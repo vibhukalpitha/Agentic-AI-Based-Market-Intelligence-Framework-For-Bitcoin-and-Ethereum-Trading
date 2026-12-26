@@ -55,7 +55,7 @@ TRAIN days only, BTC and ETH. Training: 139 clean symbol-days, 944 events. Test:
 - The full training uses more steps and larger batches than this check (3,000 against 1,500; about four times the batch). That size was not checked.
 
 ## Result
-Not run yet: `python -m c03 models unseen`, then `python -m c03 score dev`.
+Training finished 2026-12-26 11:38 UTC on a T4 (12 detectors). The first `python -m c03 score dev` was stopped by a power cut before it printed or stored any result; it is run again with the same models and settings.
 
 ## Changes after freeze
-None.
+- 2026-12-26, before any result was seen: faster scoring code and resuming (`scoring/saved.py`, `Net.newest`). No setting, model or rule changed.

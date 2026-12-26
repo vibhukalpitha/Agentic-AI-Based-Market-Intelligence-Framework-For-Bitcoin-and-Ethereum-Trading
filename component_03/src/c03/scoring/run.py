@@ -23,6 +23,7 @@ from c03.models import evaluate, pump_check, train, unseen
 from c03.models.base import read_json, write_json
 from c03.scoring import integrity
 from c03.scoring.fusion import Fusion, TailRank
+from c03.scoring.saved import Saved, Store, fingerprint
 from c03.synth import plan
 
 log = logging.getLogger("c03.scoring")
@@ -46,20 +47,27 @@ class Detectors:
         root, cfg = train.round_folder(), config.load("models")
         self.result = read_json(root, "result_M1.json")
         self.W, self.arm, self.root, self.seeds = self.result["window_minutes"], self.result["arm"], root, cfg["seeds"]
+        self.store = Store(folder() / "unfinished")
         self.models = {n: self.load(n, cfg["seeds"]) for n in train.MAIN + ("isolation_forest",)}
         seeds = config.load("unseen")["seeds"]
-        long = [unseen.load("sequence_transformer", s) for s in seeds]
-        self.models |= {n: [m.job(j) for m in long] for n, j in LONG.items()} | {"xgboost_disturbed": [unseen.load("xgboost_disturbed", s) for s in seeds]}
+        long = [self.load_long(s) for s in seeds]
+        self.models |= {n: [m[n] for m in long] for n in LONG}
+        self.models["xgboost_disturbed"] = [Saved(unseen.load("xgboost_disturbed", s), fingerprint(unseen.folder("xgboost_disturbed", s)), self.store) for s in seeds]
         self.models |= {n: self.load(n, cfg["seeds"][:1]) for n in ("max_z", "one_liner")}
         self.models["price_only"] = [pump_check.PriceOnly()]
 
     def load(self, name, seeds, tag="main"):
-        return [train.load_model(train.model_folder(self.root, self.arm, tag, name, self.W, s)) for s in seeds]
+        places = [train.model_folder(self.root, self.arm, tag, name, self.W, s) for s in seeds]
+        return [Saved(train.load_model(f), fingerprint(f), self.store) for f in places]
+
+    def load_long(self, seed, left_out=None):
+        """{name: detector} for the two outputs of one sequence transformer."""
+        m, mark = unseen.load("sequence_transformer", seed, left_out), fingerprint(unseen.folder("sequence_transformer", seed, left_out))
+        return {n: Saved(m.job(j), mark, self.store) for n, j in LONG.items()}
 
     def without(self, family):
         """{name: detector} of the models that never saw `family` (one seed)."""
-        long = unseen.load("sequence_transformer", config.load("unseen")["seeds"][0], family)
-        return {n: self.load(n, self.seeds[:1], f"without_{family}")[0] for n in train.SUPERVISED} | {n: long.job(j) for n, j in LONG.items()}
+        return {n: self.load(n, self.seeds[:1], f"without_{family}")[0] for n in train.SUPERVISED} | self.load_long(config.load("unseen")["seeds"][0], family)
 
     def score(self, score_one, names=None):
         """score_one(model) -> array; returns {name: mean over seeds}."""
@@ -274,6 +282,7 @@ def cmd_dev(a):
     out["left_out"] = {x: {"rank": {n: r.to_dict() for n, r in dev.rank_without[x].items()}, "fusion": Fusion.fit(chosen.channels, dev.at_ref(left_out[x])).to_dict()} for x in left_out}
     write_json(folder(), "frozen.json", out)
     save_scores(history)
+    det.store.clear()
     print(markdown(out, None))
     return 0
 
@@ -366,6 +375,7 @@ def cmd_test(a):
             "alert_recall": alert_recall(history, levels, {v: {k: np.asarray(fused(t)) for k, t in x.items()} for v, x in scored.items()}, events)}
     write_json(folder(), "result_test.json", out)
     save_scores(history)
+    det.store.clear()
     print(markdown(frozen, out))
     return 0
 

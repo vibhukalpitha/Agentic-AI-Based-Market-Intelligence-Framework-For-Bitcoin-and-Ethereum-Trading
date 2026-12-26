@@ -1,5 +1,7 @@
-# C03 S4, protocol M2 (GPU runtime): train the detectors for unseen kinds of manipulation, then choose the fused score again.
-# Needs the finished s3_train_models cell. The TEST period stays closed. After a disconnect run the cell again.
+# C03 S4, protocol M2: train the detectors for unseen kinds of manipulation, then choose the fused score again.
+# Training needs a GPU runtime. When it is finished, the rest also runs without a GPU (a few hours instead of minutes).
+# Needs the finished s3_train_models cell. The TEST period stays closed. After a disconnect run the cell again: it goes on where it stopped.
+import glob
 import os
 import shutil
 import subprocess
@@ -36,7 +38,12 @@ def must(code, what):
         raise SystemExit(f"STOPPED: {what} failed. Copy the lines above to Claude.")
 
 
-must(sh("nvidia-smi", "-L") if shutil.which("nvidia-smi") else 1, "GPU check (Runtime > Change runtime type > T4 GPU)")
+gpu = bool(shutil.which("nvidia-smi")) and sh("nvidia-smi", "-L") == 0
+trained = len(glob.glob(os.environ["C03_DATA_DIR"] + "/models/m2/*/*/manifest.json"))
+print("GPU:", "yes" if gpu else "no", "| trained detectors:", trained, "of 12")
+if not gpu:
+    must(0 if trained == 12 else 1, "GPU check: training is not finished yet (Runtime > Change runtime type > T4 GPU)")
+    os.environ["OMP_NUM_THREADS"] = str(os.cpu_count())
 if not os.path.isdir(CODE):
     must(sh("git", "clone", "-q", "--depth", "1", "-b", BRANCH, REPO, CODE), "clone")
 must(sh("git", "pull", "-q", "--ff-only", cwd=CODE), "pull")

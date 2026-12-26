@@ -45,10 +45,12 @@
 | 2026-12-26 | A transformer stays in the system by design; finding unseen kinds is a main part of the research | the author's decision; results are always shown with and without it |
 | 2026-12-26 | New transformer with two jobs (known patterns, unknown patterns), protocol M2; M1 models stay as they are | the old one learned six shapes and not what is normal; a small check found 0.71 of unseen events against 0.31 for XGBoost |
 | 2026-12-26 | The name "Integrity Score" and an integrity monitor as such are not claimed as new | AIMM-X (2026) uses the same name |
+| 2026-12-26 | `score dev` keeps finished parts on Drive, runs the sequence transformer once for both outputs and works without a GPU | a power cut and the GPU limit stopped the first run; no setting changed, checked on the small made-up market: same tables, choice and levels, scores equal within 0.000002 |
 
 ## Open
 | Question | Needed by |
 |---|---|
+| Does a small T-GNN on the trade features add anything (protocol M3)? The master report removed it, the proposal promises it with an ablation | before TEST is opened |
 | Exact PP2 date | now (sets the freeze date) |
 | Deploy host; who builds the shared frontend | S8-S9 |
 | Do other components already use C03 routes? | S8 |

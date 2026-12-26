@@ -51,13 +51,14 @@ def train(net, loss_fn, x, target, w, x_val, target_val, w_val, cfg, seed):
     return history
 
 
-def predict(net, x, fn):
-    """fn(net, batch) -> one number per window."""
+def predict(net, x, fn, cpu_batch=8192):
+    """fn(net, batch) -> one number (or one row) per window. Small batches stay in the cache of a CPU."""
     dev = device()
+    size = 8192 if dev == "cuda" else cpu_batch
     net.to(dev).eval()
     out = []
     with torch.no_grad():
-        for i in range(0, len(x), 8192):
-            out.append(fn(net, torch.as_tensor(squash(x[i:i + 8192]).astype(np.float32)).to(dev)).float().cpu().numpy())
+        for i in range(0, len(x), size):
+            out.append(fn(net, torch.as_tensor(squash(x[i:i + size]).astype(np.float32)).to(dev)).float().cpu().numpy())
     net.to("cpu")
     return np.concatenate(out).astype(np.float64) if out else np.empty(0)
