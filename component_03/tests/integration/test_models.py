@@ -9,89 +9,11 @@ import pytest
 pytest.importorskip("torch")
 pytest.importorskip("xgboost")
 
+from made_up_market import EXTRA, INJECTED
+
 from c03 import cli
-from c03.common import paths
-from c03.data import barstore
 from c03.features import trade_features
 from c03.models import dataset, train
-from c03.synth import injectors, plan
-
-DAYS = pd.date_range("2024-01-01", "2024-01-23").strftime("%Y-%m-%d").tolist()
-INJECTED = [("BTCUSDT", "2024-01-09"), ("ETHUSDT", "2024-01-10"), ("BTCUSDT", "2024-01-11"), ("ETHUSDT", "2024-01-12"), ("BTCUSDT", "2024-01-13"),
-            ("ETHUSDT", "2024-01-14"), ("BTCUSDT", "2024-01-18"), ("ETHUSDT", "2024-01-20")]
-EXTRA = [("BTCUSDT", "2024-01-15"), ("ETHUSDT", "2024-01-16")]
-SETTINGS = {
-    "C03_CFG__SPLITS__SPLITS": json.dumps({"TRAIN": {"start": "2024-01-02", "end": "2024-01-16"}, "DEV": {"start": "2024-01-17", "end": "2024-01-22"},
-                                           "CAL": {"start": "2024-01-23", "end": "2024-01-23"}, "TEST": {"start": "2024-01-24", "end": None}}),
-    "C03_CFG__FEATURES__NORMALISATION__WINDOW_MINUTES": "1440",
-    "C03_CFG__MODELS__DATA__NORMAL_WINDOWS": "3000", "C03_CFG__MODELS__DATA__AUTOENCODER_WINDOWS": "4000",
-    "C03_CFG__EXTENSION__TRAIN_DAYS": "2", "C03_CFG__MODELS__WINDOW_CANDIDATES": "[5]", "C03_CFG__MODELS__SEEDS": "[0, 1]", "C03_CFG__MODELS__LEARNING_CURVE": "[0.5]",
-    "C03_CFG__MODELS__AUTOENCODER__EPOCHS": "2", "C03_CFG__MODELS__TRANSFORMER__EPOCHS": "2", "C03_CFG__MODELS__TRANSFORMER__WIDTH": "16",
-    "C03_CFG__MODELS__XGBOOST__N_ESTIMATORS": "20", "C03_CFG__MODELS__ISOLATION_FOREST__TREES": "20",
-    "C03_CFG__MODELS__OUT_OF_FOLD__FOLDS": "2", "C03_CFG__MODELS__OUT_OF_FOLD__CLEAN_WINDOWS": "1000", "C03_CFG__MODELS__EVALUATION__BOOTSTRAP": "50",
-}
-FAMILIES = ["F2_wash", "F3_rush_burst", "F4_sweep", "F6_drift"]
-
-
-def one_day(symbol, date, seed):
-    rng, n = np.random.default_rng(seed), 9000
-    unit = barstore.LARGE_TIERS[symbol][0]
-    price = np.round(3000 * np.exp(np.cumsum(rng.normal(0, 1e-5, n))), 2)
-    qty = np.round(rng.lognormal(np.log(unit) - 2, 1.2, n), 4) + 0.0001
-    day0 = int(pd.Timestamp(date, tz="UTC").timestamp() * 1000)
-    return pd.DataFrame({"id": np.arange(n), "price": price, "qty": np.round(qty, 4), "quote_qty": price * qty,
-                         "time": np.sort(day0 + rng.integers(0, 86_400_000, n)), "is_buyer_maker": rng.random(n) < 0.5})
-
-
-def pump_files(folder):
-    """Thin coins, each with a planted burst at the announced minute: two for training, three for the rehearsal."""
-    folder.mkdir(parents=True, exist_ok=True)
-    dates = pd.date_range("2019-08-01", periods=8).strftime("%Y-%m-%d")
-    for k, name in enumerate(["realism_C0BTC", "realism_C1BTC", "realism_C2BTC", "calibration_C0BTC", "calibration_C9BTC"]):
-        parts = []
-        for i, d in enumerate(dates):
-            t = one_day("BTCUSDT", d, [i, k, 5]).iloc[::6]                          # a thin coin: many minutes without a trade
-            if i == 7:
-                m = (t.time // 60_000 % 1440).between(1000, 1003)
-                t = pd.concat([t, *[t[m].assign(qty=lambda x: x.qty * 50, quote_qty=lambda x: x.quote_qty * 50, price=lambda x: x.price * 1.05)] * 30]).sort_values("time")
-                t["id"] = np.arange(len(t))
-            parts.append(barstore.compute_bars(t.reset_index(drop=True), d, "BTCUSDT", (1.0, 2.0, 3.0))[0])
-        pd.concat(parts, ignore_index=True).to_parquet(folder / f"{name}_2019-08-08_1000.parquet")
-    (folder / "v2_holdout_XBTC_2020-01-01_0100.parquet").write_bytes(b"not read")
-
-
-@pytest.fixture(scope="module")
-def market(tmp_path_factory):
-    root = tmp_path_factory.mktemp("market")
-    with pytest.MonkeyPatch.context() as mp:
-        for k, v in {**SETTINGS, "C03_DATA_DIR": str(root)}.items():
-            mp.setenv(k, v)
-        store = root / "barstore_v2"
-        for s in ("BTCUSDT", "ETHUSDT"):
-            for i, d in enumerate(DAYS):
-                trades = one_day(s, d, [i, len(s), ord(s[0])])
-                barstore.write_parquet_atomic(barstore.compute_bars(trades, d, s)[0], barstore.paths(store, s, d)[0], {})
-                if (s, d) in INJECTED + EXTRA:
-                    split, extra = "TRAIN" if d < "2024-01-17" else "DEV", (s, d) in EXTRA
-                    for v in "A" if extra else "AB":
-                        name = f"EXTRA-{i:03d}" if extra else f"{s}{d}"
-                        rows = pd.DataFrame([{"event_id": f"{name}-{j}-{v}", "split": split, "symbol": s, "date": d, "version": v, "family": f, "level": "strong",
-                                              "start_minute": 200 + 300 * j, "seed": [i, j, ord(v)]} for j, f in enumerate(FAMILIES)])
-                        mixed, table = injectors.inject(trades, d, s, rows)
-                        base, stamp = paths.injected_dir(extra) / v, {"synth_config": plan.settings_hash(extra)}
-                        barstore.write_parquet_atomic(barstore.compute_bars(mixed, d, s)[0], str(base / "bars_1m" / s / "2024" / f"{s}_{d}.parquet"), stamp)
-                        barstore.write_parquet_atomic(table, str(base / "events" / f"{s}_{d}.parquet"), stamp)
-        pump_files(paths.injected_dir() / "pumps")
-        assert cli.main(["features", "history"]) == 0 and cli.main(["features", "injected"]) == 0
-        yield root
-
-
-@pytest.fixture
-def small(market, monkeypatch):
-    for k, v in {**SETTINGS, "C03_DATA_DIR": str(market)}.items():
-        monkeypatch.setenv(k, v)
-    return market
-
 
 def test_injected_days_are_scaled_like_the_history(small):
     names = trade_features.feature_names()

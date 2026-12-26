@@ -19,5 +19,10 @@
 | Does it work on real manipulation? | `src/c03/models/pump_check.py` (rehearsal, 2019 pumps); V2 follows in S6 | `test_pump_rehearsal_finds_a_planted_burst` |
 | Why was this choice made? | `docs/DECISIONS.md` | |
 | What was fixed before seeing results? | `protocols/` | |
+| Why did the transformer get worse on synthetic events in round 2? | `protocols/M1_models.md`, result of repair round 2 | |
+| How are three detectors joined into one score? | `src/c03/scoring/fusion.py`, `protocols/S4_score.md` | `tests/unit/test_scoring.py` |
+| Where does the 0-100 Integrity Score come from? | `src/c03/scoring/integrity.py` `p_values`, `display_score` | `test_p_values_match_a_slow_loop`, `test_display_score_has_the_agreed_points` |
+| How is the ALERT level set? | `integrity.py` `budget_level`, `adaptive_level` | `test_budget_level_keeps_the_budget`, `test_adaptive_level_brings_the_rate_back_after_a_shift` |
+| How do we know TEST was opened only once? | `src/c03/scoring/run.py` `cmd_test` | `test_test_is_opened_once` |
 
 New rows are added at the end of every stage.

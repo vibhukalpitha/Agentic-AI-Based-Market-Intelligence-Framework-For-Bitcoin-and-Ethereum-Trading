@@ -275,7 +275,7 @@ def cmd_pumps(a):
 
 
 def pump_markdown(r):
-    lines = ["", "## Rehearsal on real pumps, July to December 2019", f"{r['events']} pumps on {r['coins']} coins, none of them in training; {r['events_on_new_coins']} are on coins without any pump in training. Same burden: 2 false episodes per coin-day. These pumps also helped to "
+    lines = ["", "## Rehearsal on real pumps, July to December 2019", f"{r['events']} pumps on {r['coins']} coins, none of these pumps in training; {r['events_on_new_coins']} are on coins without any pump in training. Same burden: 2 false episodes per coin-day. These pumps also helped to "
              "choose the training arm of round 1 and led to round 2, so this is development data, not the V2 result; the pumps from 2020 onward stay closed until S6.", "", "| Detector | Recall (95% CI) | On new coins | Chance | Minus price-only rule |", "|---|---|---|---|---|"]
     lines += [f"| {n} | {v['recall']:.3f} [{v['ci95'][0]:.3f}, {v['ci95'][1]:.3f}] | {'-' if v['recall_new_coins'] is None else format(v['recall_new_coins'], '.3f')} | {v['chance']:.3f} | {v['above_price_only']:+.3f} |" for n, v in r["detectors"].items()]
     return "\n".join(lines + [""] + [f"H-M6 {n}: {'passed' if p else '**FAILED**'}" for n, p in r["H-M6"].items()]) + "\n"

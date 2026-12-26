@@ -35,10 +35,39 @@ Written and frozen: 2026-12-26, after S3 and before any fused score was computed
 8. **TEST is opened once**, by one command, after steps 1 to 4 are frozen and H-S4 and H-S5 are written down. Failed hypotheses are reported as failed.
 
 ## Result
-Not run yet.
+Not run yet. DEV and CAL: `python -m c03 score dev`; TEST: `python -m c03 score test`.
 
 ## Changes after freeze
 Both made on 2026-12-26, before any fused score was measured on DEV, CAL, TEST, the 52 pumps or V2:
 - Candidate MEAN3 added. In the small check of M1 round 2 it was as good as MEAN and it is simpler.
   Two-layer rules (alert when either a price rule or the models are extreme, sharing one budget) were tried in the same check and rejected: they did not beat the plain means.
 - The detectors come from M1 round 2 (or round 1, by the rule written there). Round 2 models have seen real pumps of 2018 to mid 2019, so H-S5 and V2 test later pumps. The round 1 models are scored beside them in V2 as the synthetic-only reference.
+
+Added on 2026-12-26 after the result of M1 round 2 was known, still before any fused score was measured (made concrete in `configs/scoring.yaml` and `src/c03/scoring/`):
+- **Candidate MEAN2**, the plain mean of r of autoencoder and XGBoost. Reason: the transformer lost DEV recall in round 2 (0.688 to 0.579). The rule must be able to leave it out.
+  Order of simplicity: MEAN2, MEAN3, MEAN, LR3, LR4.
+- Rank reference: 400,000 usable normal TRAIN minutes, one fixed random sample for all detectors. Above the largest normal score r keeps rising by at most 1. Out-of-fold scores are ranked among the normal minutes of their own fold, because each fold has its own models.
+- Fit of the logistic regressions: minutes in the tail of an event are left out; all events together have the weight share used in M1 (0.2).
+- Conformal p-value: NO_DATA until half of the past week is known. Alerts at most 5 minutes apart are one episode, as in M1.
+- H-S4: XGBoost and transformer trained without the family (seed 0, from M1) with the autoencoder; if the winner is a logistic regression, it is fitted again without the family.
+- Levels on CAL: the largest level, in steps of 0.0001, before the budget of 2 episodes is first exceeded. "Closer to the level" for ACI means the smaller mean |log(monthly ALERT share / level)| over the symbol-months. ACI step: 5% of the level (DESIGN CHOICE). ACI is used only if it also stays within the budget of 2 episodes.
+  ACI steers the ALERT share towards the level by construction, so with ACI H-S6 and H-S7 are easy to pass. TEST therefore also reports both numbers for the same level without adaptation.
+- Cross-check: a peaks-over-threshold limit fitted on DEV (the core of SPOT, Siffer et al. 2017) is compared with our ALERT minutes on CAL. It decides nothing.
+- Burden and thresholds on TEST use all real TEST minutes without synthetic events. The share of events that reach ALERT is reported beside the recall at equal false episodes.
+- H-S1 to H-S3 compare detectors at a threshold set on the clean TEST days themselves, equally for all of them, as M1 did on DEV. The share that reaches ALERT uses only the levels frozen on CAL.
+
+## Illustration: known events on BTC and ETH (days chosen 2026-12-26, before any fused score was computed)
+Asked for by the author. It runs after the score is frozen, changes nothing and passes or fails nothing. These are known market events, **not proven manipulation** of BTC or ETH. Only the case of 2024-01-09 is documented by a court; one case gives no recall number.
+| Day (UTC) | Event | Split |
+|---|---|---|
+| 2022-05-11 | collapse of Terra/LUNA | TRAIN |
+| 2022-11-08 | FTX: withdrawals stop, Binance announces a takeover | TRAIN |
+| 2023-03-11 | USDC loses its peg after the failure of Silicon Valley Bank | TRAIN |
+| 2023-10-16 | false news report that a Bitcoin ETF was approved | TRAIN |
+| 2024-01-09 | false post from the hacked SEC account about ETF approval (a man was sentenced for it in May 2025, US Department of Justice) | TRAIN |
+| 2024-08-05 | worldwide sell-off | DEV |
+| 2025-02-21 | theft at the Bybit exchange | DEV |
+| 2025-10-10 | record wave of liquidations | TEST: shown only after TEST was opened |
+- All eight days are shown for both coins, whatever the score does, each beside the day one week earlier.
+- TRAIN and DEV days are scored in full with the models of the time block that never saw them (the out-of-fold models of M1), with the frozen weights and levels.
+- Shown per day: price, Integrity Score, minutes in WATCH and ALERT.

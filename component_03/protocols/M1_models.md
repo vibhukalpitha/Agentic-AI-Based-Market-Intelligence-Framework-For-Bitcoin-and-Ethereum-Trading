@@ -159,6 +159,46 @@ The failure of the transformer appears in this check too (0.39), which it did no
    H-M6 asks for recall above the price-only rule, which is at 0.981: it can only pass if practically all 52 are found. The limit is not changed.
 6. S3 ends after this round whatever the result; the third round stays unused. The out-of-fold scores are therefore made in the same run.
 
+### Result of repair round 2 (Colab T4, 2026-12-26, settings 1b4eb9d71134, same library versions)
+| Detector | Recall A (95% CI) | Recall B | Real 2019 pumps (95% CI) | on the 18 on new coins | Chance |
+|---|---|---|---|---|---|
+| XGBoost | 0.740 [0.662, 0.817] | 0.656 | 1.000 | 1.000 | 0.041 |
+| Transformer | 0.579 [0.508, 0.648] | 0.456 | 1.000 | 1.000 | 0.026 |
+| Autoencoder | 0.362 [0.304, 0.421] | 0.358 | 0.962 [0.898, 1.000] | 0.889 | 0.049 |
+| largest absolute z (best baseline on DEV) | 0.294 [0.244, 0.338] | 0.194 | 1.000 | 1.000 | 0.032 |
+| Isolation Forest | 0.285 [0.237, 0.331] | 0.221 | 1.000 | 1.000 | 0.032 |
+| volume rule | 0.087 [0.044, 0.138] | 0.069 | 0.962 [0.909, 1.000] | 1.000 | 0.038 |
+| price only | not measured | not measured | 0.981 [0.932, 1.000] | 0.944 | 0.032 |
+
+| By family (A) | F1 | F2 | F3 | F4 | F5 | F6 |
+|---|---|---|---|---|---|---|
+| XGBoost, seen | 0.99 | 1.00 | 0.41 | 0.93 | 0.63 | 0.49 |
+| Transformer, seen | 0.60 | 0.94 | 0.64 | 0.68 | 0.29 | 0.31 |
+| Autoencoder | 0.90 | 0.86 | 0.18 | 0.20 | 0.00 | 0.04 |
+| XGBoost, unseen | 0.08 | 0.59 | 0.00 | 0.26 | 0.04 | 0.07 |
+| Transformer, unseen | 0.00 | 0.00 | 0.00 | 0.04 | 0.00 | 0.00 |
+| best simple rule | 0.92 | 0.04 | 0.00 | 0.81 | 0.08 | 0.04 |
+
+| ID | XGBoost | Transformer |
+|---|---|---|
+| H-M1 | +0.446 [+0.375, +0.517], passed | +0.285 [+0.192, +0.377], passed |
+| H-M2 | A - B = +0.083, passed | A - B = +0.123, **FAILED** |
+| H-M3 | 2 of 6 families, **FAILED** | 0 of 6 families, **FAILED** |
+| H-M4 | gain from half to all days -0.037 (mean of both), passed | |
+| H-M5 | autoencoder 0.362 against 0.285, passed | |
+| H-M6 | +0.019 against price only, passed | +0.019 against price only, passed |
+
+Keep rule (point 4): (0.740 + 0.579 + 1.000 + 1.000) / 4 = 0.830, at least 0.689: **the round 2 models are used.**
+
+Reading:
+- Both models now find all 52 pumps of late 2019, also the 18 on coins never seen in training. This is development data.
+- H-M6 passes by one pump. The largest z and Isolation Forest also find all 52, so this does not show that the models beat simple rules on pumps; it shows that they no longer lose them.
+- **The price:** the transformer lost synthetic recall (0.688 to 0.579; F1 0.86 to 0.60), and its learning curve is no longer rising in order (0.600, 0.669, 0.579). One explanation is that
+  real pumps of small coins and synthetic events on BTC/ETH pull it apart; this was not tested. H-M4 passes partly because of this drop, not because more data was shown to be useless.
+- H-M3 fails for the third time: trained models do not find families they were not shown. S4 tests whether the fused score does (H-S4).
+
+**S3 is closed.** The third round stays unused.
+
 ## Changes after freeze
 - 2026-12-25, after round 0: the out-of-fold scores of section 9 are made once, after the last repair round, by a separate command (`models oof`). They are input for S4 and decide nothing here.
 - 2026-12-26: repair round 1 (first of at most 3), described above.

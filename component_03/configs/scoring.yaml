@@ -1,8 +1,18 @@
-status: proposal        # levels set by the pre-registered alert-burden rule (S4)
-reference_days: 7
-p_levels: {watch: 0.01, alert: 0.003}
-episode_gap_minutes: {dev_candidates: [3, 5, 10]}
-alert_budget_per_day: {primary: 2, others: [1, 4]}
-display_score:          # author decision 2026-12-25: log scale; formula fixed in the S4 protocol
+status: frozen          # frozen 2026-12-26 with protocol S4, before any fused score was measured
+reference_days: 7       # conformal reference: the same coin's past week
+min_reference_share: 0.5
+p_levels: {watch: 0.01, alert: 0.003}        # starting values; moved once on CAL to meet the alert budget, watch keeps the ratio
+alert_budget_per_day: 2 # ALERT episodes per symbol-day on CAL
+episode_gap_minutes: 5  # alerts at most this far apart are one episode (same as M1)
+aci_step: 0.05          # adaptive conformal inference: step as a share of the level
+rank_reference: 400000  # normal TRAIN minutes that define the ranks
+candidates:             # inputs of the fused score; simplest first (ties within 0.01 go to the first)
+  MEAN2: {inputs: [autoencoder, xgboost], fitted: false}
+  MEAN3: {inputs: [autoencoder, xgboost, transformer], fitted: false}
+  MEAN: {inputs: [autoencoder, xgboost, transformer, max_z], fitted: false}
+  LR3: {inputs: [autoencoder, xgboost, transformer], fitted: true}
+  LR4: {inputs: [autoencoder, xgboost, transformer, max_z], fitted: true}
+tie_margin: 0.01
+display_score:          # author decision 2026-12-25: log scale
   scale: log
   colour_bands: {alert_below: 40, watch_below: 70}

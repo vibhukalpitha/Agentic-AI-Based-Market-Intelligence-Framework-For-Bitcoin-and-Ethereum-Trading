@@ -37,6 +37,10 @@
 | 2026-12-26 | The fused score is chosen among three simple candidates by a rule written before measuring (protocol S4) | both largest z and price only still beat every trained model on real pumps |
 | 2026-12-26 | Repair round 2 of M1: real pumps of 2018 to mid 2019 join the training, with normal minutes of the same coins | published detectors learn from real pumps; in a small check both models went from missing many later pumps to finding 99% |
 | 2026-12-26 | The claim "synthetic-only training works on real pumps" is tied to the round 1 models | round 2 models have seen real pumps |
+| 2026-12-26 | Round 2 models kept (0.830 against 0.689 by the rule written before); S3 closed, third round unused | both models find all 52 pumps of late 2019; H-M2 (transformer) and H-M3 stay reported as failed |
+| 2026-12-26 | S4 gets a candidate without the transformer (MEAN2) | its DEV recall fell in round 2; decided before any fused score was measured |
+| 2026-12-26 | The fused score is computed on Colab, only the scored minutes go to the laptop | the feature files and bars would cost 1.4 GB of home internet |
+| 2026-12-26 | Graphs of the score around eight known BTC/ETH events are added, days chosen before any score was seen | wanted by the author; easy to follow for the panel; illustration, not proof |
 
 ## Open
 | Question | Needed by |
@@ -44,7 +48,22 @@
 | Exact PP2 date | now (sets the freeze date) |
 | Deploy host; who builds the shared frontend | S8-S9 |
 | Do other components already use C03 routes? | S8 |
-| CryptoHFTData terms | S1 |
+| CryptoHFTData: file size per hour and gaps, checked on Colab with a few files | L2 part |
+
+## Known weaknesses and what is done about them (2026-12-26)
+| Weakness | What we do | Stage | What stays open |
+|---|---|---|---|
+| Unseen kinds of manipulation | H-S4 measures the fused score on families nobody was shown. If it fails: more varied training patterns would need S3 opened again (author decides) | S4 | no detector can promise to find every new kind |
+| No proven labels on BTC/ETH | one court-documented case inside our data: the false SEC post of 2024-01-09 (US Department of Justice, sentence of May 2025); seven more known events as graphs; real pumps from 2020 onward on small coins | S4, S6 | one case gives no recall number |
+| False alerts | level set on CAL, WATCH and ALERT, uncertainty; table of how many alerts would be right if manipulation is rare | S4, S5 | the true rate of manipulation is unknown |
+| Unstable transformer | MEAN2 can leave it out; ablation without each detector and each feature group | S4, S5 | |
+| No order book | CryptoHFTData from 2025-06-28: spread, depth and order-book activity as evidence and for impact and recovery. A spoofing check only if time allows | after S4 | starts after TRAIN and DEV, so it cannot train the main models; no labelled spoofing found |
+| Drift | adaptive level compared on CAL, alert share of every month (H-S7), later the same check on live data | S4, S8 | a real change of the market needs new training |
+| Training by hand | one command that runs features, training, scoring and packing in order | S8 | the start stays manual, a new model is released only after its checks pass |
+
+CryptoHFTData as read on 2026-12-26 (web pages; no file downloaded yet): Binance spot order books from 2025-06-28, hourly Parquet; 60 files per minute without an account, no limit with a free one.
+Terms: personal and internal use, no redistribution of the data, own results may be published as long as the data cannot be rebuilt from them. University use is not named. Known gaps: 4-5, 9-10 April and 22 September 2026.
+Tardis: the first day of every month is free without a key (cross-check).
 
 ## Working timeline (proposal; replaces report 14.4 because about 80% is wanted by 1 January)
 | Date | Stages |

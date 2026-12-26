@@ -47,3 +47,19 @@ def write_zip(df, path, header=False):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(path.stem + ".csv", df.to_csv(index=False, header=header))
     return path
+
+
+@pytest.fixture(scope="session")
+def market(tmp_path_factory):
+    import made_up_market
+    root = tmp_path_factory.mktemp("market")
+    made_up_market.build(root)
+    return root
+
+
+@pytest.fixture
+def small(market, monkeypatch):
+    import made_up_market
+    for k, v in {**made_up_market.SETTINGS, "C03_DATA_DIR": str(market)}.items():
+        monkeypatch.setenv(k, v)
+    return market
