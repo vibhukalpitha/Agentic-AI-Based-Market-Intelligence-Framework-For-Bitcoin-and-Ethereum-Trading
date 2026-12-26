@@ -84,9 +84,9 @@ Neither the 52 rehearsal pumps nor the 2020+ pumps were used. XGBoost only, two 
 | the same without their most volatile 22% of hours | 0.80 | 0.89 |
 | 3 instead of 8 event sets per day, crash weeks included | 0.79 | 0.80 |
 | 3 event sets per day, and events also placed on crash days | 0.76 | 0.63 |
-1. **Cause.** Crash hours are "normal" examples, so the model learns that a violent price move alone is not suspicious. Real pumps are violent price moves.
+1. **Supposed cause (not confirmed by round 1, see there).** Crash hours are "normal" examples, so the model learns that a violent price move alone is not suspicious. Real pumps are violent price moves.
    This was a deliberate choice (section 3: the score should not be a volatility alarm); its price was not known before the rehearsal.
-2. More synthetic events alone raise synthetic recall but did not help on real pumps in this small check.
+2. More synthetic events alone raise synthetic recall but did not help on real pumps in this small check (also not confirmed by round 1).
 3. Second, smaller cause: thinly traded coins give higher scores on normal minutes, which raises their common threshold. A threshold per coin found 0.02 to 0.05 more.
    This belongs to the scoring stage and to the V2 protocol, not to this repair.
 
@@ -98,6 +98,42 @@ Neither the 52 rehearsal pumps nor the 2020+ pumps were used. XGBoost only, two 
    Synthetic and real events weigh the same (DESIGN CHOICE). The diagnosis suggests `without_stress` will win. From here on the 52 pumps are development data.
 4. Window stays 15. Then all hypotheses H-M1 to H-M6 are measured again on the chosen arm with unchanged limits. Round 0 stays in this file as it is.
 5. If H-M6 fails again, it is reported as failed. The fused score, which also contains the autoencoder, gets its own hypothesis on these pumps in the S4 protocol. The claim about real manipulation rests on V2 (2020 onward, S6).
+
+### Result of repair round 1 (Colab T4, 2026-12-26, settings 45e5d27863f2, same library versions as round 0)
+| Arm | DEV recall A, XGBoost / transformer | Real 2019 pumps, XGBoost / transformer | Mean |
+|---|---|---|---|
+| with_stress (**chosen**) | 0.710 / 0.688 | 0.840 / 0.519 | 0.689 |
+| without_stress | 0.733 / 0.704 | 0.840 / 0.365 | 0.660 |
+
+Chosen arm, 160 injected DEV events per version, 528 clean symbol-days, 52 real pumps:
+| Detector | Recall A (95% CI) | Recall B | Real 2019 pumps (95% CI) |
+|---|---|---|---|
+| XGBoost | 0.710 [0.625, 0.788] | 0.679 | 0.840 [0.741, 0.917] |
+| Transformer | 0.688 [0.615, 0.760] | 0.519 | 0.519 [0.418, 0.614] |
+| Autoencoder | 0.362 [0.304, 0.421] | 0.358 | 0.962 [0.898, 1.000] |
+| largest absolute z (best baseline) | 0.294 [0.244, 0.338] | 0.194 | 1.000 |
+| Isolation Forest | 0.285 [0.237, 0.331] | 0.221 | 1.000 |
+| volume rule | 0.087 [0.044, 0.138] | 0.069 | 0.962 [0.909, 1.000] |
+| price only | not measured | not measured | 0.981 [0.932, 1.000] |
+
+| ID | XGBoost | Transformer |
+|---|---|---|
+| H-M1 | +0.417 [+0.344, +0.490], passed | +0.394 [+0.304, +0.479], passed |
+| H-M2 | A - B = +0.031, passed | A - B = +0.169, **FAILED** |
+| H-M3 | 2 of 6 families, **FAILED** | 0 of 6 families, **FAILED** |
+| H-M4 | gain from half to all days 0.040 (mean of both), **FAILED**; XGBoost -0.019, transformer +0.100 | |
+| H-M5 | autoencoder 0.362 against 0.285, passed | |
+| H-M6 | -0.141 against price only, **FAILED** | -0.462 against price only, **FAILED** |
+
+Reading:
+- **The diagnosis above is not confirmed.** Leaving out the most volatile hours changed nothing for XGBoost on real pumps (0.840 in both arms) and the transformer got worse (0.365 against 0.519).
+  The small check used XGBoost only, 8 days and two crash weeks; it did not carry over to the full training. Why the transformer misses real pumps is not known.
+- The extra days are the only change shared by both arms. With them XGBoost rose from 0.654 to 0.840 on real pumps and from 0.627 to 0.710 on DEV, the opposite of point 2 of the diagnosis.
+- The two arms differ by 0.029 on a rule that rests on 52 pumps. The choice follows the rule written before; it is not evidence that volatile hours help.
+- XGBoost no longer gains from more days. The transformer still does, and it still depends on the injector.
+
+**Decision: S3 ends here; two rounds stay unused.** The open failures (H-M3, H-M6) have one thing in common: a model trained on examples misses what it was not shown, while the detectors
+that only know normal data often find it (pumps and wash, not drift). That is a question of fusion (S4), and further rounds against the same 52 pumps would fit them.
 
 ## Changes after freeze
 - 2026-12-25, after round 0: the out-of-fold scores of section 9 are made once, after the last repair round, by a separate command (`models oof`). They are input for S4 and decide nothing here.

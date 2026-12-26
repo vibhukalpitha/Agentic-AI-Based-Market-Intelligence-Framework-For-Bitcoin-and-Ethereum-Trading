@@ -201,6 +201,8 @@ class Run:
             rows = np.r_[pool, self.data.usable(injected, minutes)]
             rows = np.sort(rows[np.isin(i.date.to_numpy()[rows], block)])
             part = i.loc[rows, ["ts_utc", "symbol", "version", "event_id", "tail", "stress"]].assign(fold=k)
+            for n, rule in (("max_z", detector_class("max_z")()), ("price_only", pump_check.PriceOnly())):      # need no training
+                part[n] = self.score(rule, rows, minutes)
             for n in MAIN:
                 for s in self.cfg["seeds"]:
                     m = self.model(n, minutes, s, tag=f"fold_{k}", days=days, clean_dates=outside)

@@ -13,7 +13,7 @@
 | How does each model work? | `src/c03/models/autoencoder.py`, `xgb.py`, `transformer.py`; simple rules in `baselines.py` | `tests/integration/test_models.py` |
 | What does a model get as training data? | `src/c03/models/dataset.py` | `test_training_set_has_no_dev_day_no_tail_and_equal_events` |
 | How is a detector judged? | `src/c03/models/evaluate.py`, `protocols/M1_models.md` | `tests/unit/test_evaluate.py` |
-| Why did the first models miss real pumps, and what was changed? | `protocols/M1_models.md` (diagnosis, repair round 1), `train.py` `choose_arm`, `synth/plan.py` `build_extension` | `test_extra_days_are_new_train_days_and_keep_the_plan` |
+| What was tried when the first models missed real pumps, and what came out? | `protocols/M1_models.md` (diagnosis, repair round 1 and its result), `train.py` `choose_arm`, `synth/plan.py` `build_extension` | `test_extra_days_are_new_train_days_and_keep_the_plan` |
 | Does it work on real manipulation? | `src/c03/models/pump_check.py` (rehearsal, 2019 pumps); V2 follows in S6 | `test_pump_rehearsal_finds_a_planted_burst` |
 | Why was this choice made? | `docs/DECISIONS.md` | |
 | What was fixed before seeing results? | `protocols/` | |

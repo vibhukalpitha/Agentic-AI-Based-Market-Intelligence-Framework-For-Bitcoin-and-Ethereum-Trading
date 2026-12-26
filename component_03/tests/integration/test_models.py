@@ -137,7 +137,7 @@ def test_whole_protocol_runs_resumes_and_packs(small, capsys, monkeypatch):
     assert first["libraries"]["scikit-learn"] and first["window_minutes"] == 5 and set(first["detectors"]) == set(train.MAIN + train.BASELINES)
     assert set(first["hypotheses"]) == {"best_baseline", "H-M1", "H-M2", "H-M3", "H-M4", "H-M5"}
     oof = pd.read_parquet(folder / "out_of_fold.parquet")
-    assert oof[["autoencoder_s0", "xgboost_s1", "transformer_s1"]].notna().all().all()
+    assert oof[["autoencoder_s0", "xgboost_s1", "transformer_s1", "max_z", "price_only"]].notna().all().all()
     assert not oof.duplicated(["ts_utc", "symbol", "version"]).any() and set(oof.fold) == {0, 1}
     # a fold's models never saw its days or the day next to them
     for k, part in oof.groupby("fold"):
