@@ -1,0 +1,14 @@
+status: frozen          # frozen 2026-12-26 with protocol M2, before the full training
+seeds: [0, 1, 2]
+xgboost_stretches: 100000                  # disturbed stretches for the comparison with XGBoost
+sequence_transformer:
+  minutes: 96           # stretch of minutes the model looks back over
+  width: 64
+  heads: 4
+  layers: 3
+  dropout: 0.1
+  lr: 0.002
+  weight_decay: 0.01
+  batch: {normal: 256, events: 128, small_coins: 32}      # stretches per step; the normal ones are used twice, plain and disturbed
+  steps: 3000
+  disturb: {first: 20, longest: 45, shift_z: [0.7, 10], stretch: [1.5, 6], clip: 20}

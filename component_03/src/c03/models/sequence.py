@@ -1,0 +1,117 @@
+"""One transformer with two jobs over a long stretch of minutes (protocol M2).
+
+  known    has this minute the pattern of a manipulation family that was shown?
+  unknown  does this minute not fit the minutes before it? Learned from generic disturbances of normal minutes only
+
+Both jobs share the encoder. Attention looks back only and every minute gets its own label (idea: Time-RCD, Lan et al., ICML 2026;
+separate outputs for shown and pseudo anomalies: Ding et al., CVPR 2022).
+"""
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+
+from c03.common import config
+from c03.models import torch_tools
+from c03.models.base import Detector, read_json, write_json
+from c03.models.disturb import disturb
+
+
+JOBS = ("known", "unknown")
+
+
+def squash(x):
+    return torch.sign(x) * torch.log1p(x.abs())
+
+
+class Net(nn.Module):
+    def __init__(self, minutes, features, width, heads, layers, dropout):
+        super().__init__()
+        self.inp = nn.Linear(features, width)
+        self.place = nn.Parameter(torch.randn(1, minutes, width) * 0.02)
+        layer = nn.TransformerEncoderLayer(width, heads, 2 * width, dropout, activation="gelu", batch_first=True, norm_first=True)
+        self.encoder = nn.TransformerEncoder(layer, layers, enable_nested_tensor=False)
+        self.out = nn.Sequential(nn.LayerNorm(width), nn.Linear(width, len(JOBS)))
+        self.register_buffer("past_only", torch.triu(torch.ones(minutes, minutes, dtype=torch.bool), 1), persistent=False)
+
+    def forward(self, x):
+        """x: squashed z-values. Two log-odds per minute, in the order of JOBS."""
+        return self.out(self.encoder(self.inp(x) + self.place, mask=self.past_only))
+
+
+class SequenceTransformer(Detector):
+    name = "sequence_transformer"
+
+    def __init__(self, **shape):
+        self.shape, self.minutes = shape, shape.get("minutes")
+        self.net = Net(**shape) if shape else None
+
+    def fit_sequences(self, x, pools, label, weight, seed):
+        """x: [rows, features] without gaps; label per row: 1 event, 0 normal, -1 not used; weight per row.
+        pools: {name: newest rows [n] or all rows [n, minutes]}: `normal` (both jobs; also disturbed), `events` and `small_coins` (job `known` only)."""
+        cfg, dev = config.load("unseen")["sequence_transformer"], torch_tools.device()
+        torch.manual_seed(seed)
+        self.__init__(minutes=cfg["minutes"], features=x.shape[1], **{k: cfg[k] for k in ("width", "heads", "layers", "dropout")})
+        net, gen = self.net.to(dev).train(), torch.Generator(dev).manual_seed(seed)
+        x, label, weight = (torch.as_tensor(np.asarray(a, np.float32), device=dev) for a in (x, label, weight))
+        pools, size = {n: torch.as_tensor(np.asarray(p, np.int32), device=dev) for n, p in pools.items() if len(p)}, cfg["batch"]
+        back = torch.arange(1 - self.minutes, 1, device=dev)
+
+        def draw(n):
+            rows = pools[n][torch.randint(len(pools[n]), (size[n],), generator=gen, device=dev)].long()
+            return rows if rows.ndim == 2 else rows[:, None] + back
+
+        opt = torch.optim.AdamW(net.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
+        plan = torch.optim.lr_scheduler.OneCycleLR(opt, cfg["lr"], total_steps=cfg["steps"])
+
+        def mean_loss(logit, y, w=1.0):
+            each = nn.functional.binary_cross_entropy_with_logits(logit, y.clamp(min=0), reduction="none") * w
+            return (each * (y >= 0)).sum() / (y >= 0).sum()
+
+        losses = []
+        for _ in range(cfg["steps"]):
+            normal = x[draw("normal")]
+            changed, unusual = disturb(normal, x[draw("normal")], gen, cfg["disturb"])
+            shown = torch.cat([draw(n) for n in pools if n != "normal"])
+            out = net(squash(torch.cat([normal, changed, x[shown]])))
+            n, zero = len(normal), torch.zeros_like(unusual)
+            unknown = mean_loss(out[:2 * n, :, 1], torch.cat([zero, unusual]))
+            known = mean_loss(torch.cat([out[:n, :, 0], out[2 * n:, :, 0]]), torch.cat([zero, label[shown]]), torch.cat([zero + 1, weight[shown]]))
+            opt.zero_grad(set_to_none=True)
+            (known + unknown).backward()
+            nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+            opt.step()
+            plan.step()
+            losses.append(torch.stack([known.detach(), unknown.detach()]))
+        parts = torch.stack(losses).cpu().tensor_split(10)
+        self.history = {job: [round(float(p[:, k].mean()), 4) for p in parts if len(p)] for k, job in enumerate(JOBS)}
+        self.net = net.to("cpu").eval()
+        return self
+
+    def job(self, name):
+        """The model seen as a detector with one score."""
+        return Job(self, name)
+
+    def save(self, folder):
+        write_json(folder, "shape.json", {"shape": self.shape, "training_loss": self.history})
+        torch.save(self.net.state_dict(), Path(folder) / "weights.pt")
+
+    @classmethod
+    def load(cls, folder):
+        s = read_json(folder, "shape.json")
+        m = cls(**s["shape"])
+        m.history = s["training_loss"]
+        m.net.load_state_dict(torch.load(Path(folder) / "weights.pt", map_location="cpu", weights_only=True))
+        m.net.eval()
+        return m
+
+
+class Job:
+    """One output of the transformer. Score = log-odds for the newest minute."""
+
+    def __init__(self, model, name):
+        self.model, self.minutes, self.k = model, model.minutes, JOBS.index(name)
+
+    def score(self, x):
+        return torch_tools.predict(self.model.net, x, lambda net, b: net(b)[:, -1, self.k])

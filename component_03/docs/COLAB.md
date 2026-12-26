@@ -11,8 +11,8 @@ into one cell and run it. Every file can be run again after a disconnect; finish
 | `colab/s3_build_features.py` | normalised features of all minutes and of the injected days | CPU |
 | `colab/s3_build_extra_days.py` | 120 extra TRAIN days with synthetic events and their features (M1 repair round 1) | CPU |
 | `colab/s3_train_models.py` | protocol M1: train and compare the detectors, rehearsal on real pumps, out-of-fold scores, make `models_m1.zip` | GPU (T4) |
-| `colab/s4_out_of_fold.py` | only the out-of-fold scores, if they have to be made again | GPU (T4) |
-| `colab/s4_fuse_scores.py` | choose and freeze the fused score on DEV, levels on CAL, make `score_s4.zip`; TEST stays closed | GPU (T4) |
+| `colab/s4_out_of_fold.py` | only the out-of-fold scores of M1, if they have to be made again | GPU (T4) |
+| `colab/s4_fuse_scores.py` | protocol M2: train the detectors for unseen kinds; choose and freeze the fused score on DEV, levels on CAL, make `score_s4.zip`; TEST stays closed | GPU (T4) |
 
 The code itself comes from GitHub, so push before running a cell. Data goes to `MyDrive/integritysense_data`.
 The laptop downloads only `bars_1m.zip`, `injected.zip` and `models_m1.zip` and `score_s4.zip`, never `bars_1s`.

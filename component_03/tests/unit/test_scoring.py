@@ -1,5 +1,4 @@
 import numpy as np
-import pandas as pd
 import pytest
 
 from c03.scoring import fusion, integrity
@@ -47,16 +46,16 @@ def test_tail_rank_is_the_share_of_normal_minutes_and_keeps_rising():
     assert many_ties([0.0, 1.0]) == pytest.approx([0, 1])
 
 
-def test_stacker_never_gives_a_negative_weight_and_ignores_event_length():
-    rng, n = np.random.default_rng(4), 4000
-    event = np.array([None] * n, dtype=object)
-    event[:300], event[300:310] = "long", "short"
-    y = event != None  # noqa: E711
-    ranks = {"good": rng.exponential(size=n) + 2 * y, "bad": rng.exponential(size=n) - 0.3 * y}
-    w = fusion.fit_stacker(ranks, ["good", "bad"], event, 0.2)
-    assert w["good"] == pytest.approx(1) and w["bad"] == pytest.approx(0, abs=1e-6)
-    share = pd.Series(fusion.event_weights(event, 0.2)).groupby(pd.Series(event, dtype=object).fillna("none")).sum()
-    assert share["long"] == pytest.approx(0.1) and share["short"] == pytest.approx(0.1) and share["none"] == pytest.approx(0.8)
+def test_one_channel_is_the_mean_and_two_channels_share_one_scale():
+    rng = np.random.default_rng(4)
+    normal = {n: rng.exponential(size=20_000) for n in "abc"}
+    one = fusion.Fusion.fit([["a", "b"]], normal)
+    np.testing.assert_allclose(one(normal), (normal["a"] + normal["b"]) / 2)
+    two = fusion.Fusion.fit([["a"], ["b", "c"]], normal)
+    odd = {"a": np.zeros(1), "b": np.full(1, 9.0), "c": np.full(1, 9.0)}
+    assert two(odd)[0] > two(normal).max() - 1 and fusion.Fusion.fit([["a", "b", "c"]], normal)(odd)[0] == pytest.approx(6)      # one channel alone is enough
+    again = fusion.Fusion.from_dict(two.to_dict())
+    np.testing.assert_array_equal(again(normal), two(normal))
 
 
 def test_display_score_has_the_agreed_points():

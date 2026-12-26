@@ -35,7 +35,30 @@ Written and frozen: 2026-12-26, after S3 and before any fused score was computed
 8. **TEST is opened once**, by one command, after steps 1 to 4 are frozen and H-S4 and H-S5 are written down. Failed hypotheses are reported as failed.
 
 ## Result
-Not run yet. DEV and CAL: `python -m c03 score dev`; TEST: `python -m c03 score test`.
+### Round 0, the baseline (Colab T4, 2026-12-26, settings 001449aae492; DEV and CAL, TEST not opened)
+| Candidate | DEV recall A | Real 2019 pumps | Mean |
+|---|---|---|---|
+| MEAN2 | 0.662 | 1.000 | 0.831 |
+| MEAN3 (**chosen**: within 0.01 of the best, simpler) | 0.700 | 1.000 | 0.850 |
+| MEAN | 0.650 | 1.000 | 0.825 |
+| LR3 | 0.713 | 1.000 | 0.856 |
+| LR4 | 0.719 | 1.000 | 0.859 |
+
+Fused score: recall A 0.700 [0.625, 0.775], B 0.625. XGBoost alone: 0.725 [0.644, 0.812], B 0.669. The average is not better than XGBoost on families that were shown.
+
+| Family | Fused, unseen | Fused, seen | Best simple rule |
+|---|---|---|---|
+| F1 pump and dump | 0.12 | 0.96 | 0.92 |
+| F2 wash | 0.59 | 1.00 | 0.04 |
+| F3 rush burst | 0.00 | 0.63 | 0.00 |
+| F4 sweep | 0.26 | 0.89 | 0.81 |
+| F5 contextual | 0.00 | 0.46 | 0.08 |
+| F6 drift | 0.00 | 0.26 | 0.04 |
+
+- **H-S4 FAILED** (above the best simple rule in 1 of 6 families). H-S5 passed (1.000 against 0.981; minus chance [+0.920, +0.983]).
+- Levels on CAL: ALERT p <= 0.0019, WATCH p <= 0.0063, adaptive level (monthly distance 0.072 against 0.112). 1.98 episodes per symbol-day.
+- DEV events that reach ALERT: 0.594 (A), 0.525 (B); WATCH or ALERT: 0.825, 0.719. SPOT flags about as many minutes (0.0017 against 0.0019), but only 48% of the flagged minutes are the same.
+- The author decided to solve the unseen families and to keep a transformer: protocol `M2_unseen.md`. This round stays as the baseline.
 
 ## Changes after freeze
 Both made on 2026-12-26, before any fused score was measured on DEV, CAL, TEST, the 52 pumps or V2:

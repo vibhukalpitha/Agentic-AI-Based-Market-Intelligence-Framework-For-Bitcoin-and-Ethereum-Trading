@@ -1,6 +1,7 @@
-"""Commands: python -m c03 models <train | pumps | report | oof | pack>.
+"""Commands: python -m c03 models <train | unseen | pumps | report | oof | pack>.
 
   train   protocol M1: choose the window, train all detectors, baselines and checks (GPU)
+  unseen  protocol M2: the detectors for unseen kinds of manipulation (GPU)
   pumps   rehearsal of V2: the trained models on real pumps of late 2019
   report  results/S3.md from the saved result
   oof     out-of-fold scores for S4, once the models are final (GPU)
@@ -108,8 +109,13 @@ class Run:
 
     # ------------------------------------------------------------ scoring
     def score(self, model, ends, minutes):
-        out, ok = np.full(len(ends), np.nan), self.data.usable(ends, minutes)
-        s = [model.score(self.data.windows(ok[k:k + 100_000], minutes)) for k in range(0, len(ok), 100_000)]
+        out, own = np.full(len(ends), np.nan), getattr(model, "minutes", None)                 # models over long stretches bring their own length
+        if own:
+            ok, part = self.data.usable_stretches(ends, own), 16_384
+            s = [model.score(self.data.x[self.data.rows_of(ok[k:k + part], own)]) for k in range(0, len(ok), part)]
+        else:
+            ok = self.data.usable(ends, minutes)
+            s = [model.score(self.data.windows(ok[k:k + 100_000], minutes)) for k in range(0, len(ok), 100_000)]
         out[np.searchsorted(ends, ok)] = np.concatenate(s) if s else []
         return out
 
@@ -239,6 +245,13 @@ def cmd_train(a):
     return 0
 
 
+def cmd_unseen(a):
+    from c03.models import unseen
+    unseen.train_all(load_data())
+    print("detectors for unseen kinds are trained")
+    return 0
+
+
 def cmd_oof(a):
     folder = round_folder()
     result = read_json(folder, "result_M1.json")
@@ -339,7 +352,7 @@ def cmd_pack(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 models", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["train", "pumps", "report", "oof", "pack"])
+    ap.add_argument("cmd", choices=["train", "unseen", "pumps", "report", "oof", "pack"])
     a = ap.parse_args(argv)
     c03_logging.setup()
-    return {"train": cmd_train, "pumps": cmd_pumps, "report": cmd_report, "oof": cmd_oof, "pack": cmd_pack}[a.cmd](a)
+    return {"train": cmd_train, "unseen": cmd_unseen, "pumps": cmd_pumps, "report": cmd_report, "oof": cmd_oof, "pack": cmd_pack}[a.cmd](a)

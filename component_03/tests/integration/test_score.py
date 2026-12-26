@@ -16,16 +16,16 @@ from c03.scoring import run
 @pytest.fixture
 def frozen(small):
     if not (run.folder() / "frozen.json").exists():
-        assert cli.main(["models", "train"]) == 0 and cli.main(["models", "oof"]) == 0 and cli.main(["score", "dev"]) == 0
+        assert cli.main(["models", "train"]) == 0 and cli.main(["models", "unseen"]) == 0 and cli.main(["score", "dev"]) == 0
     return json.loads((run.folder() / "frozen.json").read_text())
 
 
 def test_dev_freezes_one_candidate_and_leaves_test_closed(small, frozen):
     c = frozen["candidates"]
-    assert set(c) == {"MEAN2", "MEAN3", "MEAN", "LR3", "LR4"} and frozen["chosen"] in c
+    assert set(c) == {"MEAN3", "SEQ4", "SEQ5", "TWO"} and frozen["chosen"] in c
     best = max(x["mean"] for x in c.values())
     assert next(n for n, x in c.items() if x["mean"] >= best - 0.01) == frozen["chosen"]                   # simplest within the margin
-    assert sum(frozen["weights"].values()) == pytest.approx(1) and min(frozen["weights"].values()) >= 0
+    assert set(frozen["left_out"]) == set(frozen["H-S4"]["families"]) and set(frozen["fusion"]["channels"][0]) <= set(run.SINGLE)
     assert len(frozen["H-S4"]["families"]) == 4 and 0 < frozen["levels"]["alert"] < frozen["levels"]["watch"]
     assert frozen["levels"]["CAL_fixed"]["episodes_per_day"] <= 2
     scored = pd.concat([pd.read_parquet(f) for f in (small / "scores").glob("*2024-01-24.parquet")])
@@ -45,7 +45,7 @@ def test_test_is_opened_once(small, frozen, monkeypatch, capsys):
     assert cli.main(["score", "test"]) == 0
     r = json.loads((run.folder() / "result_test.json").read_text())
     assert r["events"] == {"A": 8, "B": 8} and set(r["detectors"]) == {"fused", *run.SINGLE, *run.RULES}
-    assert {"H-S1", "H-S2", "H-S3", "H-S6", "H-S7"} <= set(r) and len(r["burden"]["months"]) == 2
+    assert {"H-S1", "H-S2", "H-S3", "H-S6", "H-S7", "H-S8"} <= set(r) and len(r["burden"]["months"]) == 2
     monkeypatch.setattr(run, "injected_test_days", lambda d: pytest.fail("TEST was opened a second time"))
     capsys.readouterr()
     assert cli.main(["score", "test"]) == 0

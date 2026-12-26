@@ -128,3 +128,37 @@ def test_real_pumps_join_the_training_as_family_f1(small):
     assert not (i.version.to_numpy()[clean] == "real").any() and not i.clean[i.version == "real"].any()
     chosen = np.flatnonzero(i.real > 0)
     assert (d._block_start[chosen] <= chosen - 60).all() and not np.isnan(d.windows(chosen, 5)).any()      # no window reaches into another coin
+
+
+def test_long_stretches_go_on_in_the_day_before(small):
+    d = dataset.Data(small / "features", pump_files=train.pump_files("calibration"))
+    i = d.info
+    first = np.flatnonzero(((i.version == "A") & (i.date == "2024-01-18")).to_numpy())[:3]
+    ends = d.usable_stretches(first, 96)
+    assert len(ends) == 3
+    t = i.ts_utc.to_numpy()[d.rows_of(ends, 96)]
+    assert (np.diff(t, axis=1) == np.timedelta64(1, "m")).all() and set(i.symbol.to_numpy()[d.rows_of(ends, 96)].ravel()) == {"BTCUSDT"}
+    history = np.flatnonzero((i.version == "").to_numpy())
+    assert len(d.usable_stretches(history[:50], 96)) == 0                       # nothing before the first day
+    np.testing.assert_array_equal(d.rows_of(history[200:210], 5), history[200:210, None] + np.arange(-4, 1))
+    coins = d.small_coin_minutes()
+    assert (i.version.to_numpy()[coins] == "real").all() and i.ts_utc.iloc[coins].max() < pd.Timestamp("2019-08-08", tz="UTC") and i.event_id.iloc[coins].isna().all()
+
+
+def test_a_left_out_family_leaves_no_trace_in_the_stretches(small):
+    from c03.models import unseen
+    d = dataset.Data(small / "features", pump_files=train.pump_files("calibration"))
+    i = d.info
+    pools, label, weight = unseen.stretches(d)
+    assert set(i.split.to_numpy()[pools["normal"]]) == {"TRAIN"} and i.clean.to_numpy()[pools["normal"]].all()
+    assert set(i.split.to_numpy()[pools["events"][:, -1]]) == {"TRAIN", ""} and set(i.version.to_numpy()[pools["events"][:, -1]]) == {"A", "real"}
+    assert (label[pools["events"]] == 1).any(axis=1).all() and not np.isnan(d.x[pools["events"]]).any()
+    assert (label[pools["small_coins"]] == 0).all() and (label[i["tail"].to_numpy(bool)] == -1).all()
+    less, *_ = unseen.stretches(d, "F6_drift")
+    assert 0 < len(less["events"]) < len(pools["events"]) and not (d.family.to_numpy()[less["events"]] == "F6_drift").any()
+    drift = i.event_id[d.family == "F6_drift"].unique()
+    for e in drift[:4]:                                                      # neither the tail that follows the event
+        after = np.flatnonzero((i.event_id == e).to_numpy())[-1] + 1
+        assert not i["tail"].iat[after] or not (less["events"] == after).any()
+    no_pumps, *_ = unseen.stretches(d, "F1_pump_dump")
+    assert not (i.version.to_numpy()[no_pumps["events"]] == "real").any() and len(no_pumps["small_coins"]) == 0

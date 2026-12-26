@@ -38,12 +38,49 @@ class Data:
         self.info = info
         self._bad = np.r_[0, np.cumsum(np.isnan(self.x).any(axis=1))]
         self._block_start = np.flatnonzero(np.r_[True, np.diff(block) > 0])[block]
+        self._before = self._minutes_before(block)
         family = {}
         for v in versions:
             for r in self.events(v).itertuples():
                 family[r.event_id] = r.family
         self.family = info["event_id"].map(family).mask(info["real"] == 2, "F1_pump_dump")
         self.pump_coins = set(info.symbol[info.version == "real"].unique())
+
+    def _minutes_before(self, block):
+        """Per row: how far to jump so that a stretch reaching out of an injected day goes on in the real minutes before that day."""
+        starts = np.flatnonzero(np.r_[True, np.diff(block) > 0])
+        jump, i = np.zeros(len(starts), int), self.info
+        history = {i.symbol.iat[s]: s for s in starts if i.version.iat[s] == ""}                    # one block of consecutive minutes per symbol
+        for k, s in enumerate(starts):
+            if i.version.iat[s] not in ("", "real"):
+                first = history[i.symbol.iat[s]]
+                jump[k] = s - first - (i.ts_utc.iat[s] - i.ts_utc.iat[first]) // pd.Timedelta(minutes=1)
+        return jump[block]
+
+    def rows_of(self, ends, minutes):
+        """[n, minutes] row numbers of long stretches; an injected day continues in the real minutes before it."""
+        ends = np.asarray(ends)
+        rows = ends[:, None] + np.arange(1 - minutes, 1)
+        return np.where(rows < self._block_start[ends][:, None], rows - self._before[ends][:, None], rows)
+
+    def usable_stretches(self, ends, minutes):
+        """Ends of stretches without a missing minute."""
+        ends = np.asarray(ends)
+        first, start, jump = ends - minutes + 1, self._block_start[ends], self._before[ends]
+        out = first < start
+        ok = ~out | ((jump > 0) & (first - jump >= 0))
+        lo = np.where(out, first - jump, first).clip(0)
+        ok &= self._bad[ends + 1] == self._bad[np.where(out, start, first)]
+        ok &= ~out | (self._bad[(start - jump).clip(0)] == self._bad[lo])
+        return ends[ok]
+
+    def small_coin_minutes(self):
+        """Minutes of the small coins on the days before their pump (earlier empty minutes count as usual)."""
+        i = self.info
+        real = np.flatnonzero((i.version == "real").to_numpy())
+        last = np.r_[np.flatnonzero(np.diff(self._block_start) > 0), len(i) - 1]                     # last row of every block
+        end = last[np.searchsorted(last, real)]
+        return real[real <= end - 1440]
 
     def events(self, version):
         """Event table of the injected days that are loaded."""

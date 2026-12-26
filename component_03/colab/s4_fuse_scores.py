@@ -1,5 +1,5 @@
-# C03 S4 (GPU runtime): choose and freeze the fused score on DEV, set the ALERT level on CAL.
-# Needs the finished s3_train_models cell. The TEST period stays closed.
+# C03 S4, protocol M2 (GPU runtime): train the detectors for unseen kinds of manipulation, then choose the fused score again.
+# Needs the finished s3_train_models cell. The TEST period stays closed. After a disconnect run the cell again.
 import os
 import shutil
 import subprocess
@@ -43,6 +43,7 @@ must(sh("git", "pull", "-q", "--ff-only", cwd=CODE), "pull")
 sh("git", "log", "-1", "--format=code version: %h %s", cwd=CODE)
 must(sh(sys.executable, "-m", "pip", "install", "-q", "-e", APP + "[models]"), "install")
 
+must(c03("models", "unseen"), "training (run the cell again)")
 must(c03("score", "dev"), "fused score (run the cell again)")
 must(c03("score", "pack"), "pack")
 print("ALL DONE: the fused score is frozen, TEST is still closed. Copy everything from '# S4 Integrity Score' to here and send it to Claude.")

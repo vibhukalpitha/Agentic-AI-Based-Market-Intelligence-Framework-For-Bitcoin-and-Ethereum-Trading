@@ -41,6 +41,10 @@
 | 2026-12-26 | S4 gets a candidate without the transformer (MEAN2) | its DEV recall fell in round 2; decided before any fused score was measured |
 | 2026-12-26 | The fused score is computed on Colab, only the scored minutes go to the laptop | the feature files and bars would cost 1.4 GB of home internet |
 | 2026-12-26 | Graphs of the score around eight known BTC/ETH events are added, days chosen before any score was seen | wanted by the author; easy to follow for the panel; illustration, not proof |
+| 2026-12-26 | S4 baseline: MEAN3 chosen, H-S4 failed (1 of 6 unseen families) | recorded in protocol S4; the new design is compared with it |
+| 2026-12-26 | A transformer stays in the system by design; finding unseen kinds is a main part of the research | the author's decision; results are always shown with and without it |
+| 2026-12-26 | New transformer with two jobs (known patterns, unknown patterns), protocol M2; M1 models stay as they are | the old one learned six shapes and not what is normal; a small check found 0.71 of unseen events against 0.31 for XGBoost |
+| 2026-12-26 | The name "Integrity Score" and an integrity monitor as such are not claimed as new | AIMM-X (2026) uses the same name |
 
 ## Open
 | Question | Needed by |
