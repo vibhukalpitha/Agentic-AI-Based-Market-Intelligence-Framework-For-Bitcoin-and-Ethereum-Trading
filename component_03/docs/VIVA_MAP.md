@@ -14,6 +14,8 @@
 | What does a model get as training data? | `src/c03/models/dataset.py` | `test_training_set_has_no_dev_day_no_tail_and_equal_events` |
 | How is a detector judged? | `src/c03/models/evaluate.py`, `protocols/M1_models.md` | `tests/unit/test_evaluate.py` |
 | What was tried when the first models missed real pumps, and what came out? | `protocols/M1_models.md` (diagnosis, repair round 1 and its result), `train.py` `choose_arm`, `synth/plan.py` `build_extension` | `test_extra_days_are_new_train_days_and_keep_the_plan` |
+| How do real pumps enter the training? | `src/c03/models/pump_check.py` `read_training_event`, `dataset.py` `_real_rows` | `test_real_pumps_join_the_training_as_family_f1` |
+| What did other papers do, and what did we take? | `docs/RELATED_WORK.md` | |
 | Does it work on real manipulation? | `src/c03/models/pump_check.py` (rehearsal, 2019 pumps); V2 follows in S6 | `test_pump_rehearsal_finds_a_planted_burst` |
 | Why was this choice made? | `docs/DECISIONS.md` | |
 | What was fixed before seeing results? | `protocols/` | |

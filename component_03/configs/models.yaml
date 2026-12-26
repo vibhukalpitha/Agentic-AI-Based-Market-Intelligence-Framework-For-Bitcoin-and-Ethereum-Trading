@@ -1,11 +1,12 @@
-status: frozen          # frozen 2026-12-26 with repair round 1 of protocol M1, before its training
-repair_round: 1
+status: frozen          # frozen 2026-12-26 with repair round 2 of protocol M1, before its training
+repair_round: 2
 window_candidates: [15]             # minutes; picked on DEV in round 0 from 10, 15 and 30
 seeds: [0, 1, 2]
 train_version: A
 data:
   normal_windows: 200000            # clean TRAIN minutes for the supervised models
-  stress_arms: {with_stress: true, without_stress: false}     # are the most volatile hours normal examples? Decided in round 1
+  stress_arms: {with_stress: true}  # the most volatile hours are normal examples: decided in round 1
+  real_pumps: {event_minutes: 5, normal_minutes_per_event: 600}      # real pumps before 2019-07 as training events, with normal minutes of the same coins
   autoencoder_windows: 400000       # clean TRAIN minutes without stress hours
   validation_every: 6               # every 6th day only steers early stopping
   positive_share: 0.2               # total weight of event minutes; every event weighs the same

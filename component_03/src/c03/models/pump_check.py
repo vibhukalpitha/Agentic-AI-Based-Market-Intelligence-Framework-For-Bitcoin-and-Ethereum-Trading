@@ -1,4 +1,7 @@
-"""Protocol M1, section 11: rehearsal of V2 on real pumps of late 2019. The 2020+ hold-out is not touched."""
+"""Real pumps in protocol M1: those before 2019-07 as training events, those of late 2019 as rehearsal of V2 (section 11).
+
+The pumps from 2020 onward are not touched.
+"""
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from pathlib import Path
@@ -8,6 +11,7 @@ import pandas as pd
 
 from c03.features import normalise, trade_features
 from c03.models import evaluate
+from c03.synth import pumps
 
 SPAWN = get_context("spawn")        # a forked copy of a process with torch threads can hang
 MIN_VALID_SHARE = 0.1               # same as S-R1: altcoins trade in only part of all minutes
@@ -20,6 +24,32 @@ def read_event(file):
     bars = pd.read_parquet(file)
     z = normalise.normalise(trade_features.compute(bars), MIN_VALID_SHARE)[trade_features.feature_names()]
     return z.to_numpy(np.float32), len(bars) - 1440 + int(Path(file).stem.rsplit("_", 1)[1])
+
+
+def coin(file):
+    return Path(file).stem.split("_")[1]
+
+
+def read_training_event(file, event_minutes):
+    """One earlier real pump as training rows: the clean days, then the event day. Empty minutes are 0, as in scoring.
+
+    Column `real`: 1 = normal minute of the coin, 2 = minute of the pump, 0 = not used.
+    """
+    z, announced = read_event(file)
+    day = len(z) - 1440
+    start = day + pumps.start_minute(pd.read_parquet(file, columns=["volume"]).iloc[day:].reset_index(drop=True), announced - day)
+    traded, m = ~np.isnan(z).any(axis=1), np.arange(len(z))
+    first = CLEAN_DAYS[0] * 1440                       # the first hour only fills the windows
+    real = np.select([traded & (m >= start) & (m < start + event_minutes), traded & (m >= first + 60) & (m < day)], [2, 1], 0)
+    out = pd.DataFrame(np.nan_to_num(z, nan=0.0), columns=trade_features.feature_names())
+    out.insert(0, "ts_utc", pd.read_parquet(file, columns=["ts_utc"])["ts_utc"].to_numpy())
+    out["real"], out["event_id"] = real, np.where(real == 2, f"REAL-{Path(file).stem}", None)
+    return out.iloc[first:].reset_index(drop=True)
+
+
+def training_events(files, event_minutes):
+    with ProcessPoolExecutor(2, mp_context=SPAWN) as pool:
+        return [t.assign(symbol=coin(f)) for f, t in zip(files, pool.map(read_training_event, files, [event_minutes] * len(files)))]
 
 
 def score_minutes(model, z, minutes):
@@ -51,19 +81,21 @@ def measure(scores, announced, ev):
     return found, chance
 
 
-def run(files, models, minutes, ev):
-    """`models`: name -> list of detectors (one per seed)."""
+def run(files, models, minutes, ev, trained_coins=()):
+    """`models`: name -> list of detectors (one per seed). `trained_coins`: coins with a pump in the training data."""
     with ProcessPoolExecutor(2, mp_context=SPAWN) as pool:
         data = list(pool.map(read_event, files))
-    coins = [Path(f).stem.split("_")[1] for f in files]
+    coins = [coin(f) for f in files]
+    new = np.array([c not in trained_coins for c in coins])
     announced, out, found_by = [a for _, a in data], {}, {}
     for name, seeds in {**models, "price_only": [PriceOnly()]}.items():
         pairs = [measure([score_minutes(m, z, minutes) for z, _ in data], announced, ev) for m in seeds]
         found, chance = (np.mean([p[k] for p in pairs], axis=0) for k in (0, 1))
         found_by[name] = found
         out[name] = {"recall": round(float(found.mean()), 3), "ci95": evaluate.bootstrap_days(found, coins, ev["bootstrap"]),
-                     "chance": round(float(chance.mean()), 3), "above_chance_ci95": evaluate.bootstrap_days(found - chance, coins, ev["bootstrap"])}
+                     "chance": round(float(chance.mean()), 3), "above_chance_ci95": evaluate.bootstrap_days(found - chance, coins, ev["bootstrap"]),
+                     "recall_new_coins": round(float(found[new].mean()), 3) if new.any() else None}
     for name, found in found_by.items():
         out[name]["above_price_only"] = round(float((found - found_by["price_only"]).mean()), 3)
-    return {"events": len(files), "coins": len(set(coins)), "coin_days_for_threshold": len(files) * len(CLEAN_DAYS), "detectors": out,
+    return {"events": len(files), "coins": len(set(coins)), "events_on_new_coins": int(new.sum()), "coin_days_for_threshold": len(files) * len(CLEAN_DAYS), "detectors": out,
             "H-M6": {n: out[n]["above_chance_ci95"][0] > 0 and out[n]["above_price_only"] > 0 for n in ("xgboost", "transformer") if n in out}}

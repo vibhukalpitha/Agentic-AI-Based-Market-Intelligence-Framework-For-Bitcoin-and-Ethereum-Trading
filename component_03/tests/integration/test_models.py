@@ -44,10 +44,10 @@ def one_day(symbol, date, seed):
 
 
 def pump_files(folder):
-    """Three thin coins, each with a planted burst at the announced minute."""
+    """Thin coins, each with a planted burst at the announced minute: two for training, three for the rehearsal."""
     folder.mkdir(parents=True, exist_ok=True)
     dates = pd.date_range("2019-08-01", periods=8).strftime("%Y-%m-%d")
-    for k in range(3):
+    for k, name in enumerate(["realism_C0BTC", "realism_C1BTC", "realism_C2BTC", "calibration_C0BTC", "calibration_C9BTC"]):
         parts = []
         for i, d in enumerate(dates):
             t = one_day("BTCUSDT", d, [i, k, 5]).iloc[::6]                          # a thin coin: many minutes without a trade
@@ -56,8 +56,8 @@ def pump_files(folder):
                 t = pd.concat([t, *[t[m].assign(qty=lambda x: x.qty * 50, quote_qty=lambda x: x.quote_qty * 50, price=lambda x: x.price * 1.05)] * 30]).sort_values("time")
                 t["id"] = np.arange(len(t))
             parts.append(barstore.compute_bars(t.reset_index(drop=True), d, "BTCUSDT", (1.0, 2.0, 3.0))[0])
-        pd.concat(parts, ignore_index=True).to_parquet(folder / f"realism_C{k}BTC_2019-08-08_1000.parquet")
-    (folder / "calibration_XBTC_2019-01-01_0100.parquet").write_bytes(b"not read")
+        pd.concat(parts, ignore_index=True).to_parquet(folder / f"{name}_2019-08-08_1000.parquet")
+    (folder / "v2_holdout_XBTC_2020-01-01_0100.parquet").write_bytes(b"not read")
 
 
 @pytest.fixture(scope="module")
@@ -133,7 +133,7 @@ def test_whole_protocol_runs_resumes_and_packs(small, capsys, monkeypatch):
     assert cli.main(["models", "train"]) == 0 and cli.main(["models", "oof"]) == 0
     folder = train.round_folder()
     first = json.loads((folder / "result_M1.json").read_text())
-    assert set(first["arms"]) == {"with_stress", "without_stress"} and first["arms"][first["arm"]]["mean"] == max(x["mean"] for x in first["arms"].values())
+    assert set(first["arms"]) == {"with_stress"} and first["arms"][first["arm"]]["mean"] == max(x["mean"] for x in first["arms"].values())
     assert first["libraries"]["scikit-learn"] and first["window_minutes"] == 5 and set(first["detectors"]) == set(train.MAIN + train.BASELINES)
     assert set(first["hypotheses"]) == {"best_baseline", "H-M1", "H-M2", "H-M3", "H-M4", "H-M5"}
     oof = pd.read_parquet(folder / "out_of_fold.parquet")
@@ -172,13 +172,13 @@ def test_report_and_pack(small, tmp_path, monkeypatch):
     assert "| H-M1 | xgboost |" in text and "nan" not in text.split("## Hypotheses")[1]
     assert cli.main(["models", "pack"]) == 0
     names = zipfile.ZipFile(small / "models_m1.zip").namelist()
-    assert "m1_round1/result_M1.json" in names and any(n.endswith("stress/main/xgboost_w5_s0/model.json") for n in names) and not any("fold_" in n for n in names)
+    assert "m1_round2/result_M1.json" in names and any(n.endswith("stress/main/xgboost_w5_s0/model.json") for n in names) and not any("fold_" in n for n in names)
 
 
 def test_pump_rehearsal_finds_a_planted_burst(small, capsys):
     assert cli.main(["models", "pumps"]) == 0
     r = json.loads((train.round_folder() / "result_pumps.json").read_text())
-    assert r["events"] == r["coins"] == 3 and r["detectors"]["price_only"]["recall"] == 1.0 and r["detectors"]["one_liner"]["recall"] == 1.0
+    assert r["events"] == r["coins"] == 3 and r["events_on_new_coins"] == 2 and r["detectors"]["price_only"]["recall"] == 1.0 and r["detectors"]["one_liner"]["recall"] == 1.0
     assert all(v["chance"] < 0.5 for v in r["detectors"].values()) and set(r["H-M6"]) == {"xgboost", "transformer"}
     assert "Rehearsal on real pumps" in capsys.readouterr().out
 
@@ -187,3 +187,22 @@ def test_missing_extra_days_stop_the_training(small, monkeypatch):
     monkeypatch.setenv("C03_CFG__EXTENSION__TRAIN_DAYS", "3")
     with pytest.raises(ValueError, match="2 of 3 extra"):
         cli.main(["models", "train"])
+
+
+def test_real_pumps_join_the_training_as_family_f1(small):
+    d = dataset.Data(small / "features", pump_files=train.pump_files("calibration"))
+    days, i = [x for _, x in INJECTED + EXTRA if x < "2024-01-17"], d.info
+    ends, y, w, _ = d.training_set(days, 5, "A")
+    real = i.version.to_numpy()[ends] == "real"
+    assert set(i.event_id.iloc[ends[real & (y == 1)]]) == {"REAL-calibration_C0BTC_2019-08-08_1000", "REAL-calibration_C9BTC_2019-08-08_1000"}
+    minute = i.ts_utc.iloc[ends[real & (y == 1)]]
+    assert (minute.dt.strftime("%Y-%m-%d") == "2019-08-08").all() and (minute.dt.hour * 60 + minute.dt.minute).between(995, 1010).all()
+    assert (i.ts_utc.iloc[ends[real & (y == 0)]] < "2019-08-08").all() and (real & (y == 0)).sum() == 2 * 600
+    per_event = pd.Series(w[y == 1]).groupby(i.event_id.iloc[ends[y == 1]].to_numpy()).sum()
+    assert per_event.max() == pytest.approx(per_event.min(), rel=1e-4)                       # a real pump weighs as much as a synthetic event
+    ends, y, *_ = d.training_set(days, 5, "A", drop_family="F1_pump_dump")
+    assert not (i.version.to_numpy()[ends[y == 1]] == "real").any() and (i.version.to_numpy()[ends] == "real").any()
+    clean, *_ = d.training_set(days, 5, "A", supervised=False)
+    assert not (i.version.to_numpy()[clean] == "real").any() and not i.clean[i.version == "real"].any()
+    chosen = np.flatnonzero(i.real > 0)
+    assert (d._block_start[chosen] <= chosen - 60).all() and not np.isnan(d.windows(chosen, 5)).any()      # no window reaches into another coin

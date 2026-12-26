@@ -3,14 +3,15 @@ Written and frozen: 2026-12-26, after S3 and before any fused score was computed
 (A few fusion rules were tried on 2026-12-26 with small XGBoost models on 8 TRAIN days and calibration-period pumps, see the diagnosis in M1. They showed that averages can find real pumps that XGBoost misses; no weights are taken from there.)
 
 1. **Inputs.** Detector scores averaged over 3 seeds. Each is turned into a rank among normal TRAIN minutes: `r = -log10(share of normal minutes with a score at least as high)` (idea: Kriegel et al. 2011).
-2. **Three candidates for the fused score**
+2. **Four candidates for the fused score**
    | Name | Definition |
    |---|---|
    | LR3 | logistic regression on r of autoencoder, XGBoost, transformer (the plan; Wolpert 1992) |
    | LR4 | the same with r of the largest absolute z as a fourth input |
    | MEAN | plain mean of the four r, nothing fitted |
+   | MEAN3 | plain mean of r of autoencoder, XGBoost, transformer (added 2026-12-26) |
    Logistic regressions are fitted on the out-of-fold scores of TRAIN days only, with non-negative weights (more suspicion of one detector can never lower the total) and every event weighing the same.
-3. **Choice on DEV:** the highest mean of two numbers, event recall on injected DEV days (version A) and recall on the 52 real pumps of 2019, both at 2 false episodes per day. Within 0.01 the simpler one wins (MEAN, LR3, LR4).
+3. **Choice on DEV:** the highest mean of two numbers, event recall on injected DEV days (version A) and recall on the 52 real pumps of 2019, both at 2 false episodes per day. Within 0.01 the simpler one wins (MEAN3, MEAN, LR3, LR4).
    The winner is fitted once more on TRAIN and DEV out-of-fold scores and then frozen.
 4. **Integrity Score.** `p` = conformal p-value of the fused score against the scores of the same coin in the past 7 days (Bates et al. 2023), only past minutes. Minutes in ALERT stay in the reference.
    Shown score: linear in log10(p) between fixed points: p = 1 gives 100, the WATCH level gives 70, the ALERT level gives 40, the smallest possible p gives 0.
@@ -37,4 +38,7 @@ Written and frozen: 2026-12-26, after S3 and before any fused score was computed
 Not run yet.
 
 ## Changes after freeze
-None.
+Both made on 2026-12-26, before any fused score was measured on DEV, CAL, TEST, the 52 pumps or V2:
+- Candidate MEAN3 added. In the small check of M1 round 2 it was as good as MEAN and it is simpler.
+  Two-layer rules (alert when either a price rule or the models are extreme, sharing one budget) were tried in the same check and rejected: they did not beat the plain means.
+- The detectors come from M1 round 2 (or round 1, by the rule written there). Round 2 models have seen real pumps of 2018 to mid 2019, so H-S5 and V2 test later pumps. The round 1 models are scored beside them in V2 as the synthetic-only reference.

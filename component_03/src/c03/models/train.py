@@ -213,7 +213,7 @@ class Run:
 
 
 def choose_arm(data, folder):
-    """Round 1: should the most volatile hours be normal examples? Highest mean of DEV recall and real-pump recall."""
+    """Should the most volatile hours be normal examples? Highest mean of DEV recall and real-pump recall (decided in round 1, one arm is left)."""
     cfg, out = config.load("models"), {}
     W, files = cfg["window_candidates"][0], pump_files()
     for arm in cfg["data"]["stress_arms"]:
@@ -227,7 +227,7 @@ def choose_arm(data, folder):
 
 
 def cmd_train(a):
-    folder, data = round_folder(), Data(paths.data_dir() / "features")
+    folder, data = round_folder(), load_data()
     extra = data.info.event_id.dropna()
     built, wanted = extra[extra.str.startswith("EXTRA")].str.rsplit("-", n=2).str[0].nunique(), config.load("extension")["train_days"]
     if built != wanted:
@@ -244,14 +244,19 @@ def cmd_oof(a):
     result = read_json(folder, "result_M1.json")
     if result["settings"] != settings():
         raise ValueError("result_M1.json belongs to other settings: run `models train` first")
-    oof = Run(Data(paths.data_dir() / "features"), folder, result["arm"]).out_of_fold(result["window_minutes"])
+    oof = Run(load_data(), folder, result["arm"]).out_of_fold(result["window_minutes"])
     oof.to_parquet(folder / "out_of_fold.parquet")
     print(f"out-of-fold scores: {len(oof)} minutes")
     return 0
 
 
-def pump_files():
-    files = sorted((paths.injected_dir() / "pumps").glob("realism_*.parquet"))
+def load_data():
+    return Data(paths.data_dir() / "features", pump_files=pump_files("calibration"))
+
+
+def pump_files(period="realism"):
+    """Real pumps: `calibration` = before 2019-07 (training), `realism` = July to December 2019 (rehearsal)."""
+    files = sorted((paths.injected_dir() / "pumps").glob(f"{period}_*.parquet"))
     if not files:
         raise FileNotFoundError("no real pump files: run the S2 cell first")
     return files
@@ -263,16 +268,16 @@ def cmd_pumps(a):
     W = r["window_minutes"]
     models = {n: [load_model(model_folder(folder, r["arm"], "main", n, W, s)) for s in (cfg["seeds"] if n in MAIN + ("isolation_forest",) else cfg["seeds"][:1])]
               for n in MAIN + BASELINES}
-    result = pump_check.run(pump_files(), models, W, cfg["evaluation"])
+    result = pump_check.run(pump_files(), models, W, cfg["evaluation"], {pump_check.coin(f) for f in pump_files("calibration")})
     write_json(folder, "result_pumps.json", {"settings": settings(), **result})
     print(pump_markdown(result))
     return 0
 
 
 def pump_markdown(r):
-    lines = ["", "## Rehearsal on real pumps, July to December 2019", f"{r['events']} pumps on {r['coins']} coins, no retraining. Same burden: 2 false episodes per coin-day. These pumps also helped to "
-             "choose the training arm of round 1, so this is development data, not the V2 result; the pumps from 2020 onward stay closed until S6.", "", "| Detector | Recall (95% CI) | Chance | Minus price-only rule |", "|---|---|---|---|"]
-    lines += [f"| {n} | {v['recall']:.3f} [{v['ci95'][0]:.3f}, {v['ci95'][1]:.3f}] | {v['chance']:.3f} | {v['above_price_only']:+.3f} |" for n, v in r["detectors"].items()]
+    lines = ["", "## Rehearsal on real pumps, July to December 2019", f"{r['events']} pumps on {r['coins']} coins, none of them in training; {r['events_on_new_coins']} are on coins without any pump in training. Same burden: 2 false episodes per coin-day. These pumps also helped to "
+             "choose the training arm of round 1 and led to round 2, so this is development data, not the V2 result; the pumps from 2020 onward stay closed until S6.", "", "| Detector | Recall (95% CI) | On new coins | Chance | Minus price-only rule |", "|---|---|---|---|---|"]
+    lines += [f"| {n} | {v['recall']:.3f} [{v['ci95'][0]:.3f}, {v['ci95'][1]:.3f}] | {'-' if v['recall_new_coins'] is None else format(v['recall_new_coins'], '.3f')} | {v['chance']:.3f} | {v['above_price_only']:+.3f} |" for n, v in r["detectors"].items()]
     return "\n".join(lines + [""] + [f"H-M6 {n}: {'passed' if p else '**FAILED**'}" for n, p in r["H-M6"].items()]) + "\n"
 
 
@@ -303,8 +308,9 @@ def markdown(r):
     lines += ["", "## Unseen families (leave one out)", "| Family | " + " | ".join(f"{n} unseen / seen" for n in SUPERVISED) + " | best baseline |", "|---|---|---|---|"]
     lines += [f"| {f} | " + " | ".join(f"{h['H-M3'][n]['families'][f]['unseen']:.2f} / {h['H-M3'][n]['families'][f]['seen']:.2f}" for n in SUPERVISED) + f" | {h['H-M3']['xgboost']['families'][f]['best_baseline']:.2f} |" for f in families]
     lines += ["", f"Learning curve (share of TRAIN days: recall): {r['learning_curve']}", "", f"Window choice (seed 0): {r['window_choice']}"]
-    lines += ["", "## Volatile hours as normal examples?", "| Arm | DEV recall (A), xgboost / transformer | Real 2019 pumps, xgboost / transformer | Mean |", "|---|---|---|---|"]
-    lines += [f"| {n}{' (chosen)' if n == r['arm'] else ''} | " + " | ".join(" / ".join(f"{v[k][m]:.3f}" for m in SUPERVISED) for k in ("dev_recall_A", "real_pump_recall")) + f" | {v['mean']:.3f} |" for n, v in r["arms"].items()]
+    if len(r["arms"]) > 1:
+        lines += ["", "## Volatile hours as normal examples?", "| Arm | DEV recall (A), xgboost / transformer | Real 2019 pumps, xgboost / transformer | Mean |", "|---|---|---|---|"]
+        lines += [f"| {n}{' (chosen)' if n == r['arm'] else ''} | " + " | ".join(" / ".join(f"{v[k][m]:.3f}" for m in SUPERVISED) for k in ("dev_recall_A", "real_pump_recall")) + f" | {v['mean']:.3f} |" for n, v in r["arms"].items()]
     return "\n".join(lines) + "\n"
 
 

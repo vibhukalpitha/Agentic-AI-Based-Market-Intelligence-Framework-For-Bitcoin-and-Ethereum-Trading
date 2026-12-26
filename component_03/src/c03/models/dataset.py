@@ -5,12 +5,13 @@ import pandas as pd
 from c03.common import config
 from c03.features import build
 from c03.features.trade_features import feature_names
+from c03.models import pump_check
 
 
 class Data:
-    """Normalised minutes of all clean days and of the injected days, TRAIN and DEV only."""
+    """Normalised minutes of all clean days and of the injected days, TRAIN and DEV only, and real pumps for training (version "real")."""
 
-    def __init__(self, folder, versions=("A", "B")):
+    def __init__(self, folder, versions=("A", "B"), pump_files=()):
         names, tables = feature_names(), []
         last = config.load("splits")["splits"]["DEV"]["end"]
         for symbol in config.load("data")["symbols"]:
@@ -19,16 +20,18 @@ class Data:
         for v in versions:
             for f in sorted((folder / "injected" / v).glob("*.parquet")):
                 tables.append(pd.read_parquet(f).assign(symbol=f.stem.split("_")[0], version=v, stress=False))
+        tables += [t.assign(version="real", stress=False, tail=False) for t in pump_check.training_events(pump_files, config.load("models")["data"]["real_pumps"]["event_minutes"])]
         block = np.repeat(np.arange(len(tables)), [len(t) for t in tables])
         self.x = np.concatenate([t[names].to_numpy(np.float32) for t in tables])
         info = pd.concat([t.drop(columns=names) for t in tables], ignore_index=True)
         info["block"] = block
+        info["real"] = info["real"].fillna(0).astype("int8") if "real" in info else np.int8(0)
         day, days = pd.factorize(info["ts_utc"].dt.floor("D"))                   # one string object per day keeps memory small
         names_of_days = pd.DatetimeIndex(days).strftime("%Y-%m-%d").to_numpy(object)
         info["date"], info["split"] = names_of_days[day], build.split_of(names_of_days)[day]
         if set(info["split"].unique()) - {"TRAIN", "DEV", ""}:
             raise ValueError("only TRAIN and DEV may be loaded in S3")
-        used = info.loc[info.version != "", ["symbol", "date"]].drop_duplicates()
+        used = info.loc[info.version.isin(versions), ["symbol", "date"]].drop_duplicates()
         info["clean"] = info.version == ""
         for s, d in used.itertuples(index=False):
             info["clean"] &= ~((info.symbol == s) & (day == np.flatnonzero(names_of_days == d)[0]))
@@ -39,7 +42,8 @@ class Data:
         for v in versions:
             for r in self.events(v).itertuples():
                 family[r.event_id] = r.family
-        self.family = info["event_id"].map(family)
+        self.family = info["event_id"].map(family).mask(info["real"] == 2, "F1_pump_dump")
+        self.pump_coins = set(info.symbol[info.version == "real"].unique())
 
     def events(self, version):
         """Event table of the injected days that are loaded."""
@@ -71,6 +75,17 @@ class Data:
             m &= ~i["stress"].to_numpy(bool)
         return np.flatnonzero(m)
 
+    def _real_rows(self, per_event, drop_family, rng):
+        """Minutes of the real pumps (family F1) and some normal minutes of the same coins, event by event."""
+        real, parts = self.info["real"].to_numpy(), [np.empty(0, int)]
+        at = np.flatnonzero(real)
+        for rows in np.split(at, np.flatnonzero(np.diff(self.info["block"].to_numpy()[at])) + 1):
+            normal = rows[real[rows] == 1]
+            parts.append(np.sort(rng.choice(normal, min(per_event, len(normal)), replace=False)))
+            if drop_family != "F1_pump_dump":
+                parts.append(rows[real[rows] == 2])
+        return np.concatenate(parts)
+
     def training_set(self, days, minutes, version, seed=0, drop_family=None, supervised=True, clean_dates=None, stress=True):
         """(ends, label, weight, date). `days` = injected dates; clean minutes come from `clean_dates` (default: TRAIN).
         `stress`: clean minutes of the most volatile hours count as normal examples of the supervised models."""
@@ -89,7 +104,7 @@ class Data:
         if drop_family:
             skip |= (self.family == drop_family).to_numpy()
         rows = self.usable(rows[~skip[rows]], minutes)
-        ends = np.r_[rows, normal]
+        ends = np.r_[rows, normal, self._real_rows(cfg["real_pumps"]["normal_minutes_per_event"], drop_family, rng)]
         y = event[ends].astype(np.float32)
         size = i["event_id"].iloc[ends].map(pd.Series(i["event_id"].iloc[ends][y == 1]).value_counts()).to_numpy(float)
         w = np.where(y == 1, 1 / np.where(y == 1, size, 1), 1.0)

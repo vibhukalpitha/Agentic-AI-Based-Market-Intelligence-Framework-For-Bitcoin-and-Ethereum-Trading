@@ -132,9 +132,34 @@ Reading:
 - The two arms differ by 0.029 on a rule that rests on 52 pumps. The choice follows the rule written before; it is not evidence that volatile hours help.
 - XGBoost no longer gains from more days. The transformer still does, and it still depends on the injector.
 
-**Decision: S3 ends here; two rounds stay unused.** The open failures (H-M3, H-M6) have one thing in common: a model trained on examples misses what it was not shown, while the detectors
+**Decision at that time: S3 ends here; two rounds stay unused.** (Reopened the same day for round 2, see below.) The open failures (H-M3, H-M6) have one thing in common: a model trained on examples misses what it was not shown, while the detectors
 that only know normal data often find it (pumps and wash, not drift). That is a question of fusion (S4), and further rounds against the same 52 pumps would fit them.
+
+## Repair round 2 (written 2026-12-26, before its training)
+**Why reopened.** The author asked for a different way, not more tuning. A short literature review (`docs/RELATED_WORK.md`) shows that published pump detectors are trained on real pumps, not on synthetic ones.
+Our models had never seen a real pump, nor a normal minute of a small coin.
+
+**Check before writing this** (8 BTC/ETH TRAIN days, two seeds; trained on real pumps before 2018-10-24, measured on the 73 calibration-period pumps after it; the 52 rehearsal pumps and the 2020+ pumps were not used):
+| Training | Synthetic recall, XGBoost / transformer | Later real pumps, XGBoost / transformer |
+|---|---|---|
+| synthetic events only | 0.82 / 0.88 | 0.71 / 0.39 |
+| + normal minutes of the small coins | 0.82 / 0.90 | 0.22 / 0.23 |
+| + those and the earlier real pumps | 0.82 / 0.88 | 0.99 / 0.99 |
+| same, only the 36 later pumps on coins never seen in training | | 1.00 / 0.99 |
+| XGBoost with autoencoder error and largest z as extra inputs (XGBOD), no real pumps | 0.82 / not run | 0.21 / not run |
+The failure of the transformer appears in this check too (0.39), which it did not in the check before round 1 (that one had no transformer). Whether the gain holds in the full training is what this round measures.
+
+1. **One change:** the 147 real Binance pumps of January 2018 to June 2019 join the training of XGBoost and the transformer as events of family F1 (first 5 minutes from the measured start; one real pump weighs as much as one synthetic event),
+   with up to 600 normal minutes per event from the same coin on the 3 days before. Everything else is as in round 1, arm `with_stress`. The autoencoder still learns from normal BTC/ETH minutes only.
+2. When F1 is left out (H-M3), the real pumps are left out too.
+3. **What this changes in the claims.** F1 was already calibrated on these 147 pumps; now the models see them directly. The statement "trained on synthetic events only, works on real ones" is no longer made for these models.
+   For that question the round 1 models stay the evidence (real pumps of 2019: XGBoost 0.840, transformer 0.519), and they will also be scored in V2. For round 2, late 2019 and V2 test later pumps, not a new kind of event.
+4. **Keep or reject:** the mean of the four numbers of round 1 (DEV recall A and recall on the 52 pumps, XGBoost and transformer) must be at least the 0.689 of round 1; otherwise the round 1 models are used.
+5. All hypotheses are measured again with unchanged limits. Of the 52 rehearsal pumps, 18 are on coins without a pump in training; their recall is reported apart.
+   H-M6 asks for recall above the price-only rule, which is at 0.981: it can only pass if practically all 52 are found. The limit is not changed.
+6. S3 ends after this round whatever the result; the third round stays unused. The out-of-fold scores are therefore made in the same run.
 
 ## Changes after freeze
 - 2026-12-25, after round 0: the out-of-fold scores of section 9 are made once, after the last repair round, by a separate command (`models oof`). They are input for S4 and decide nothing here.
 - 2026-12-26: repair round 1 (first of at most 3), described above.
+- 2026-12-26: repair round 2 (second of at most 3), described above. The rehearsal table also shows the recall on coins without a pump in training.

@@ -35,6 +35,8 @@
 | 2026-12-26 | The 52 pumps of late 2019 are development data from now on | they help to choose the arm of round 1; V2 uses only the pumps from 2020 onward |
 | 2026-12-26 | S3 closed after repair round 1, arm `with_stress`; H-M2 (transformer), H-M3, H-M4 and H-M6 stay reported as failed | what is left is a question of fusion; more rounds on the same 52 pumps would overfit them |
 | 2026-12-26 | The fused score is chosen among three simple candidates by a rule written before measuring (protocol S4) | both largest z and price only still beat every trained model on real pumps |
+| 2026-12-26 | Repair round 2 of M1: real pumps of 2018 to mid 2019 join the training, with normal minutes of the same coins | published detectors learn from real pumps; in a small check both models went from missing many later pumps to finding 99% |
+| 2026-12-26 | The claim "synthetic-only training works on real pumps" is tied to the round 1 models | round 2 models have seen real pumps |
 
 ## Open
 | Question | Needed by |

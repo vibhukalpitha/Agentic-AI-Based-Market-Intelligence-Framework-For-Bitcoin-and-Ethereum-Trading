@@ -1,4 +1,4 @@
-# C03 S3, step 2 (GPU runtime): protocol M1. Trains the detectors, compares them, rehearses on real 2019 pumps.
+# C03 S3, step 2 (GPU runtime): protocol M1. Trains the detectors, compares them, checks real 2019 pumps, makes out-of-fold scores.
 # Every model is saved to Drive at once: after a disconnect run the cell again and it goes on from there.
 import os
 import shutil
@@ -46,5 +46,6 @@ must(sh(sys.executable, "-m", "pip", "install", "-q", "-e", APP + "[models]"), "
 must(c03("models", "train"), "training (run the cell again)")
 must(c03("models", "pumps"), "rehearsal on real pumps")
 must(c03("models", "report"), "report")
+must(c03("models", "oof"), "out-of-fold scores (run the cell again)")
 must(c03("models", "pack"), "pack")
 print("ALL DONE: models_m1.zip is in Drive, integritysense_data folder. Copy the report above to Claude.")
