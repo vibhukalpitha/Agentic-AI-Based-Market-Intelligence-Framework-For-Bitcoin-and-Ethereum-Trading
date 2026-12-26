@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "c03"
-description = "C03 IntegritySense: statistical integrity monitoring for BTCUSDT and ETHUSDT"
+description = "C03 AI-Based Market Integrity Intelligence Engine (IntegritySense): statistical integrity monitoring for BTCUSDT and ETHUSDT"
 version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = [

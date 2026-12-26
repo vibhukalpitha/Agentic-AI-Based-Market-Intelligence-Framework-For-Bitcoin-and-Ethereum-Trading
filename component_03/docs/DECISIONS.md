@@ -29,6 +29,8 @@
 | 2026-12-25 | Models are compared by event recall at 2 false episodes per symbol-day, no point adjustment | point adjustment lets random scores look good |
 | 2026-12-25 | Rehearsal on the 52 real pumps of late 2019 right after S3 (protocol M1, section 11) | a weakness on real data shows early, while the 2020+ hold-out stays closed |
 | 2026-12-25 | On altcoins, earlier minutes without trades count as usual (z = 0) | the median coin has a complete 10-minute window in only 2% of its minutes |
+| 2026-12-25 | Official component name: AI-Based Market Integrity Intelligence Engine | chosen by the author; code names stay |
+| 2026-12-25 | Order after M1 round 0: real-pump rehearsal, then one repair round, then out-of-fold scores | one round can answer both H-M4 and the rehearsal; out-of-fold models would have to be trained twice otherwise |
 
 ## Open
 | Question | Needed by |

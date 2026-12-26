@@ -1,8 +1,9 @@
-"""Commands: python -m c03 models <train | pumps | report | pack>.
+"""Commands: python -m c03 models <train | pumps | report | oof | pack>.
 
-  train   protocol M1: choose the window, train all detectors, baselines and checks, out-of-fold scores (GPU)
+  train   protocol M1: choose the window, train all detectors, baselines and checks (GPU)
   pumps   rehearsal of V2: the trained models on real pumps of late 2019
   report  results/S3.md from the saved result
+  oof     out-of-fold scores for S4, once the models are final (GPU)
   pack    models and results in one small zip for the laptop
 
 Every trained model is saved at once, so a disconnected run continues where it stopped.
@@ -182,7 +183,7 @@ class Run:
         injected = np.flatnonzero(((i.version == self.version) & (i.split != "")).to_numpy())
         for k, block in enumerate(np.array_split(dates, cfg["folds"])):
             far = pd.Timedelta(days=cfg["embargo_days"])
-            lo, hi = ((pd.Timestamp(d) + s * far).strftime("%Y-%m-%d") for d, s in ((block[0], -1), (block[-1], 1)))
+            lo, hi = ((pd.Timestamp(str(d)) + s * far).strftime("%Y-%m-%d") for d, s in ((block[0], -1), (block[-1], 1)))
             outside = dates[(dates < lo) | (dates > hi)]
             days = [d for d in self.train_days + self.dev_days if d < lo or d > hi]
             rows = np.r_[pool, self.data.usable(injected, minutes)]
@@ -203,7 +204,15 @@ def cmd_train(a):
     result = run.protocol()
     write_json(folder, "result_M1.json", result)
     print_result(result)
-    oof = run.out_of_fold(result["window_minutes"])
+    return 0
+
+
+def cmd_oof(a):
+    folder = paths.models_dir() / "m1"
+    result = read_json(folder, "result_M1.json")
+    if result["settings"] != settings():
+        raise ValueError("result_M1.json belongs to other settings: run `models train` first")
+    oof = Run(Data(paths.data_dir() / "features"), folder).out_of_fold(result["window_minutes"])
     oof.to_parquet(folder / "out_of_fold.parquet")
     print(f"out-of-fold scores: {len(oof)} minutes")
     return 0
@@ -285,7 +294,7 @@ def cmd_pack(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 models", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["train", "pumps", "report", "pack"])
+    ap.add_argument("cmd", choices=["train", "pumps", "report", "oof", "pack"])
     a = ap.parse_args(argv)
     c03_logging.setup()
-    return {"train": cmd_train, "pumps": cmd_pumps, "report": cmd_report, "pack": cmd_pack}[a.cmd](a)
+    return {"train": cmd_train, "pumps": cmd_pumps, "report": cmd_report, "oof": cmd_oof, "pack": cmd_pack}[a.cmd](a)

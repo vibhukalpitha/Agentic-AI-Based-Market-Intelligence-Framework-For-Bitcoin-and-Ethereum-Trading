@@ -1,5 +1,6 @@
 """Protocol M1, section 11: rehearsal of V2 on real pumps of late 2019. The 2020+ hold-out is not touched."""
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +9,7 @@ import pandas as pd
 from c03.features import normalise, trade_features
 from c03.models import evaluate
 
+SPAWN = get_context("spawn")        # a forked copy of a process with torch threads can hang
 MIN_VALID_SHARE = 0.1               # same as S-R1: altcoins trade in only part of all minutes
 CLEAN_DAYS = (4, 5, 6)              # days of the 8-day file used as clean minutes (scaling needs the days before)
 WINDOW = (-5, 15)                   # minutes around the announcement, as in the F1 calibration
@@ -51,7 +53,7 @@ def measure(scores, announced, ev):
 
 def run(files, models, minutes, ev):
     """`models`: name -> list of detectors (one per seed)."""
-    with ProcessPoolExecutor(2) as pool:
+    with ProcessPoolExecutor(2, mp_context=SPAWN) as pool:
         data = list(pool.map(read_event, files))
     coins = [Path(f).stem.split("_")[1] for f in files]
     announced, out, found_by = [a for _, a in data], {}, {}

@@ -30,7 +30,34 @@ Written and frozen: 2026-12-25, before any model was trained. Settings: `configs
     - If H-M6 fails, a repair may use this period as DEV data and counts as one of the 3 rounds of section 8.
 
 ## Result
-Not run yet.
+
+### Round 0 (Colab T4, 2026-12-25, settings f1c5519cfca0; scikit-learn 1.6.1, torch 2.14.1, xgboost 3.4.1)
+Window 15 minutes. 160 injected DEV events per version, 528 clean symbol-days.
+| Detector | Recall A at 2 false episodes per day (95% CI) | Recall B |
+|---|---|---|
+| XGBoost | 0.627 [0.544, 0.712] | 0.581 |
+| Transformer | 0.496 [0.419, 0.575] | 0.365 |
+| Autoencoder | 0.367 [0.306, 0.427] | 0.371 |
+| largest absolute z (best baseline) | 0.294 [0.244, 0.338] | 0.194 |
+| Isolation Forest | 0.285 [0.240, 0.329] | 0.208 |
+| volume rule | 0.087 [0.044, 0.138] | 0.069 |
+
+| ID | XGBoost | Transformer |
+|---|---|---|
+| H-M1 | +0.333 [+0.252, +0.410], passed | +0.202 [+0.110, +0.285], passed |
+| H-M2 | A - B = +0.046, passed | A - B = +0.131, **FAILED** |
+| H-M3 | 2 of 6 families, **FAILED** | 0 of 6 families, **FAILED** |
+| H-M4 | gain from half to all days 0.056 (mean of both), **FAILED** | |
+| H-M5 | autoencoder 0.367 against 0.285, passed | |
+
+Reading:
+- H-M3: the supervised models know what they were shown. With F1 left out XGBoost finds 0.00 of the pumps, while the autoencoder (never shown any event) and the largest z find 0.92.
+  The claim "the supervised detectors find unknown families" is dropped. Whether the fused score does, with the autoencoder in it, is a new question for the S4 protocol.
+- H-M2: the transformer partly learned the habits of injector A.
+- H-M4: more TRAIN days are likely to help. Section 8 already says what follows: extra TRAIN days with their own seed.
+- F3 (rush bursts) and F6 (slow drift) stay hard for every detector (recall at most 0.21).
+
+The run stopped after this result with a software error (a text type some pandas versions refuse), before the rehearsal of section 11. Fixed; no setting changed.
 
 ## Changes after freeze
-None.
+- 2026-12-25, after round 0: the out-of-fold scores of section 9 are made once, after the last repair round, by a separate command (`models oof`). They are input for S4 and decide nothing here.

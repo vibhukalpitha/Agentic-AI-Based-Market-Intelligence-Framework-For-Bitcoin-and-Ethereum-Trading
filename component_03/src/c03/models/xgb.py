@@ -36,7 +36,7 @@ class XGBoost(Detector):
 
     def score(self, x):
         self.booster.set_param({"device": _device()})
-        parts = [self.booster.inplace_predict(x[i:i + 100_000].reshape(len(x[i:i + 100_000]), -1), predict_type="margin") for i in range(0, len(x), 100_000)]
+        parts = [self.booster.predict(xgboost.DMatrix(x[i:i + 100_000].reshape(len(x[i:i + 100_000]), -1)), output_margin=True) for i in range(0, len(x), 100_000)]
         self.booster.set_param({"device": "cpu"})
         return np.concatenate(parts).astype(np.float64) if parts else np.empty(0)
 

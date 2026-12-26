@@ -107,7 +107,7 @@ def test_training_set_has_no_dev_day_no_tail_and_equal_events(small):
 
 
 def test_whole_protocol_runs_resumes_and_packs(small, capsys, monkeypatch):
-    assert cli.main(["models", "train"]) == 0
+    assert cli.main(["models", "train"]) == 0 and cli.main(["models", "oof"]) == 0
     folder = paths.models_dir() / "m1"
     first = json.loads((folder / "result_M1.json").read_text())
     assert first["libraries"]["scikit-learn"] and first["window_minutes"] == 5 and set(first["detectors"]) == set(train.MAIN + train.BASELINES)
@@ -120,7 +120,7 @@ def test_whole_protocol_runs_resumes_and_packs(small, capsys, monkeypatch):
         assert json.loads((folder / f"fold_{k}" / "xgboost_w5_s0" / "manifest.json").read_text())["settings"] == first["settings"]
 
     monkeypatch.setattr(train, "write_json", lambda f, n, c: None if n == "result_M1.json" else pytest.fail("trained again"))
-    assert cli.main(["models", "train"]) == 0                               # second run: everything comes from disk
+    assert cli.main(["models", "train"]) == 0 and cli.main(["models", "oof"]) == 0      # second run: everything comes from disk
     monkeypatch.undo()
 
 

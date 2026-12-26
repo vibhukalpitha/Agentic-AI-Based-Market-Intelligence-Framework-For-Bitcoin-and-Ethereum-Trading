@@ -7,6 +7,7 @@ import argparse
 import datetime as dt
 import logging
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +19,7 @@ from c03.common.hashing import sha256_config
 from c03.data import barstore
 from c03.features import normalise, trade_features
 
+SPAWN = get_context("spawn")            # same behaviour on Windows and Linux, no hang when threads are running
 log = logging.getLogger("c03.features")
 CONTEXT_DAYS = 8          # 7 days of scaling plus a spare day, so an injected day is scaled exactly like the history
 OPEN_SPLITS = ("TRAIN", "DEV")
@@ -101,7 +103,7 @@ def is_current(file, **expected):
 
 def cmd_history(a, store, out):
     todo = [s for s in config.load("data")["symbols"] if a.rebuild or not is_current(out / f"{s}.parquet", features=settings_hash())]
-    with ProcessPoolExecutor(max(len(todo), 1)) as pool:
+    with ProcessPoolExecutor(max(len(todo), 1), mp_context=SPAWN) as pool:
         for symbol, n, share in pool.map(build_history, [store] * len(todo), [out] * len(todo), todo):
             log.info("%s: %d days, %.1f%% of minutes usable", symbol, n, 100 * share)
     return 0
@@ -119,7 +121,7 @@ def cmd_injected(a, store, out):
                 raise FileNotFoundError(f"{f.name} was built with older synth settings: run the S2 cell first")
             if not is_current(out / "injected" / version / f.name, features=settings_hash(), synth_config=synth):
                 todo.append((version, symbol, date))
-    with ProcessPoolExecutor(2) as pool:
+    with ProcessPoolExecutor(2, mp_context=SPAWN) as pool:
         jobs = [pool.submit(build_injected_day, store, injected, out, *t) for t in todo]
         for i, j in enumerate(jobs, start=1):
             j.result()
