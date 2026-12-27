@@ -20,7 +20,7 @@ from c03.common.hashing import sha256_config
 from c03.common.versions import libraries
 from c03.features import build as features
 from c03.features.trade_features import feature_names
-from c03.models import evaluate, pump_check, relations, train, unseen
+from c03.models import evaluate, pump_check, relations, scan, train, unseen
 from c03.models.base import read_json, write_json
 from c03.scoring import integrity
 from c03.scoring.fusion import Fusion, TailRank
@@ -30,15 +30,16 @@ from c03.synth import plan
 log = logging.getLogger("c03.scoring")
 RULES = ("max_z", "price_only", "isolation_forest", "one_liner")
 LONG = {"sequence_known": "known", "sequence_unknown": "unknown"}      # the two outputs of the sequence transformer (protocol M2)
-SINGLE = train.MAIN + tuple(LONG) + ("xgboost_disturbed",) + tuple(relations.CLASSES)
+ADDED = (("H-G1", "graph network added to SEQ4A, unseen families"), ("H-G2", "graph network alone, with against without edges"), ("H-N1", "scan added to SEQ4A, unseen families"))
+SINGLE = train.MAIN + tuple(LONG) + ("xgboost_disturbed",) + tuple(relations.CLASSES) + ("scan",)
 
 
-def folder():
-    return paths.models_dir() / f"s4_round{config.load('scoring')['repair_round']}"
+def folder(repair_round=None):
+    return paths.models_dir() / f"s4_round{repair_round or config.load('scoring')['repair_round']}"
 
 
 def settings():
-    return sha256_config({"models": unseen.settings(), "relations": relations.settings(), "scoring": config.load("scoring")})
+    return sha256_config({"models": unseen.settings(), "relations": relations.settings(), "scan": scan.settings(), "scoring": config.load("scoring")})
 
 
 class Detectors:
@@ -48,7 +49,7 @@ class Detectors:
         root, cfg = train.round_folder(), config.load("models")
         self.result = read_json(root, "result_M1.json")
         self.W, self.arm, self.root, self.seeds = self.result["window_minutes"], self.result["arm"], root, cfg["seeds"]
-        self.store = Store(folder() / "unfinished")
+        self.store = Store(folder() / "unfinished", [folder(k) / "unfinished" for k in range(1, config.load("scoring")["repair_round"])])
         self.models = {n: self.load(n, cfg["seeds"]) for n in train.MAIN + ("isolation_forest",)}
         seeds = config.load("unseen")["seeds"]
         long = [self.load_long(s) for s in seeds]
@@ -56,6 +57,7 @@ class Detectors:
         self.models["xgboost_disturbed"] = [Saved(unseen.load("xgboost_disturbed", s), fingerprint(unseen.folder("xgboost_disturbed", s)), self.store) for s in seeds]
         self.models |= {n: [Saved(relations.load(n, s), fingerprint(relations.folder(n, s)), self.store) for s in relations.seeds(n)] for n in relations.CLASSES}
         self.models |= {n: self.load(n, cfg["seeds"][:1]) for n in ("max_z", "one_liner")}
+        self.models["scan"] = [scan.load()]                                    # faster to compute than to keep
         self.models["price_only"] = [pump_check.PriceOnly()]
 
     def load(self, name, seeds, tag="main"):
@@ -243,6 +245,15 @@ def choose(dev, pumps, left_out, candidates):
     return table, fusions, new_kinds, name
 
 
+def graph_and_scan(new_kinds, alone, dates):
+    """H-G1 and H-G2 (protocol M3), H-N1 (protocol M5)."""
+    out = {}
+    for h, (with_it, without_it) in {"H-G1": (new_kinds["SEQ4AG"], new_kinds["SEQ4A"]), "H-G2": (alone["feature_graph"], alone["feature_graph_no_edges"]), "H-N1": (new_kinds["SEQ4A_S"], new_kinds["SEQ4A"])}.items():
+        d, ci = compare(with_it, without_it, dates)
+        out[h] = {"with": round(float(with_it.mean()), 3), "without": round(float(without_it.mean()), 3), "difference": d, "ci95": ci, "pass": ci[0] > 0}
+    return out
+
+
 def set_levels(out, history, dev, fused_dev):
     """Protocol S4, section 4: ALERT and WATCH on CAL, and how many DEV events reach them."""
     cfg, s, events = config.load("scoring"), config.load("splits")["splits"], dev.run.events
@@ -299,11 +310,8 @@ def cmd_dev(a):
         rows[x] = {"unseen": table[name]["unseen_by_family"][x], "seen": out["detectors"]["fused"]["A"]["by_family"][x], "best_rule": round(base, 3), "above": float(new_kinds[name][family == x].mean()) > base}
     out["H-S4"] = {"families": rows, "above": sum(r["above"] for r in rows.values()), "pass": sum(r["above"] for r in rows.values()) >= 4}
 
-    # protocol M3: does the graph add anything?
-    alone = {n: dev.recall(dev.ranks[n])[0] for n in ("feature_graph", "feature_graph_no_edges")}
-    for h, (with_it, without_it) in {"H-G1": (new_kinds["SEQ4AG"], new_kinds["SEQ4A"]), "H-G2": (alone["feature_graph"], alone["feature_graph_no_edges"])}.items():
-        d, ci = compare(with_it, without_it, events["A"]["date"])
-        out[h] = {"with": round(float(with_it.mean()), 3), "without": round(float(without_it.mean()), 3), "difference": d, "ci95": ci, "pass": ci[0] > 0}
+    # protocols M3 and M5: do the graph and the scan add anything?
+    out |= graph_and_scan(new_kinds, {n: dev.recall(dev.ranks[n])[0] for n in ("feature_graph", "feature_graph_no_edges")}, events["A"]["date"])
 
     # section 4: levels on CAL
     s = config.load("splits")["splits"]
@@ -480,7 +488,7 @@ def markdown(r, test):
     lines += ["", f"H-S4: above the best simple rule in {r['H-S4']['above']} of {len(fam)} families: {word(r['H-S4']['pass'])}",
               f"H-S5: real 2019 pumps {h['recall']:.3f} against price only {h['price_only']:.3f}, minus chance {ci(h['above_chance_ci95'])}: {word(h['pass'])}",
               *[f"{k}: {what}, all events: {r[k]['with']:.3f} against {r[k]['without']:.3f}, difference {ci(r[k]['ci95'])}: {word(r[k]['pass'])}"
-                for k, what in (("H-G1", "graph network added to SEQ4A, unseen families"), ("H-G2", "graph network alone, with against without edges"))], "",
+                for k, what in ADDED], "",
               "## Levels (CAL, untouched real days)", f"ALERT p <= {l['alert']}, WATCH p <= {l['watch']}, {'adaptive (ACI)' if l['adaptive'] else 'fixed'} level.", "",
               "| Level | ALERT minutes / level | Episodes per symbol-day | Monthly distance |", "|---|---|---|---|"]
     lines += [f"| {n} | {l[k]['alert_share_over_level']:.2f} | {l[k]['episodes_per_day']:.2f} | {l[k]['distance']:.3f} |" for n, k in (("fixed", "CAL_fixed"), ("adaptive", "CAL_adaptive"))]

@@ -48,6 +48,9 @@ def main(argv=None):
         if argv[:1] == ["score"]:
             from c03.scoring import run
             return run.main(argv[1:])
+        if argv[:1] == ["orderbook"]:
+            from c03.orderbook import build
+            return build.main(argv[1:])
         ap = argparse.ArgumentParser(prog="c03", description="C03 IntegritySense")
         sub = ap.add_subparsers(dest="cmd", required=True)
         sub.add_parser("info", help="show configs and folders").set_defaults(fn=cmd_info)
@@ -57,6 +60,7 @@ def main(argv=None):
         sub.add_parser("features", help="normalised features: history, injected")
         sub.add_parser("models", help="train and compare the detectors (protocol M1): train, pumps, report, oof, pack")
         sub.add_parser("score", help="fused score and Integrity Score (protocol S4): dev, test, report, pack")
+        sub.add_parser("orderbook", help="rebuilt order books, one row per second (protocol L2): plan, days, verify")
         p = sub.add_parser("pack-1m", help="zip bars_1m for the one laptop download")
         p.add_argument("--store")
         p.add_argument("--out")

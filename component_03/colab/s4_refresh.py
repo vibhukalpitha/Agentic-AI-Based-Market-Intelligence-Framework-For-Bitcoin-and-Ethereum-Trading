@@ -1,5 +1,5 @@
-# C03 S4, protocols M3 and M4: train the co-movement score and the temporal graph network (with and without edges), refresh all models
-# month by month, and choose the fused score with and without the refresh (scoring round 2). Needs the finished s4_fuse_scores cell. Needs a GPU runtime: without one the graph
+# C03 S4, protocols M3, M4 and M5: train the co-movement score and the temporal graph network (with and without edges), refresh all models
+# month by month, and choose the fused score with and without the refresh and the scan (scoring round 3). Needs the finished s4_fuse_scores cell. Needs a GPU runtime: without one the graph
 # network would score for most of a day.
 # The TEST period stays closed. After a disconnect run the cell again: it goes on where it stopped.
 import os
@@ -46,6 +46,7 @@ sh("git", "log", "-1", "--format=code version: %h %s", cwd=CODE)
 must(sh(sys.executable, "-m", "pip", "install", "-q", "-e", APP + "[models]"), "install")
 
 must(c03("models", "relations"), "training (run the cell again)")
+must(c03("models", "scan"), "scan (run the cell again)")
 must(c03("score", "dev"), "fused score (run the cell again)")
 must(c03("models", "refresh"), "monthly refresh (run the cell again)")
 must(c03("score", "refresh"), "refreshed score (run the cell again)")

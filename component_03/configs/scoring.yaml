@@ -1,5 +1,5 @@
-status: frozen          # frozen 2026-12-26 with protocols M2 and M3, before any DEV result of either
-repair_round: 2         # round 0 = the S4 baseline (MEAN3), round 1 = protocol M2, round 2 = protocol M3
+status: frozen          # frozen 2026-12-27 with protocol M5, before any DEV result of the scan
+repair_round: 3         # round 0 = the S4 baseline (MEAN3), round 1 = protocol M2, round 2 = protocol M3, round 3 = protocol M5
 reference_days: 7       # conformal reference: the same coin's past week
 min_reference_share: 0.5
 p_levels: {watch: 0.01, alert: 0.003}        # starting values; moved once on CAL to meet the alert budget, watch keeps the ratio
@@ -15,6 +15,9 @@ candidates:             # channels of detectors, simplest first (ties within 0.0
   SEQ4A: [[autoencoder, xgboost, sequence_known, sequence_unknown, comovement]]                     # protocol M3
   SEQ4G: [[autoencoder, xgboost, sequence_known, sequence_unknown, feature_graph]]
   SEQ4AG: [[autoencoder, xgboost, sequence_known, sequence_unknown, comovement, feature_graph]]
+  SEQ4_S: [[autoencoder, xgboost, sequence_known, sequence_unknown], [scan]]                        # protocol M5
+  SEQ4A_S: [[autoencoder, xgboost, sequence_known, sequence_unknown, comovement], [scan]]
+refresh_also: [SEQ4_S, SEQ4A_S]              # compared with the monthly refresh beside the candidates of configs/refresh.yaml
 tie_margin: 0.01
 display_score:          # author decision 2026-12-25: log scale
   scale: log

@@ -30,6 +30,9 @@
 | How do we know TEST was opened only once? | `src/c03/scoring/run.py` `cmd_test` | `test_test_is_opened_once` |
 | How can the system find a kind of manipulation nobody showed it? | `src/c03/models/disturb.py`, `sequence.py`, `protocols/M2_unseen.md` | `tests/unit/test_disturb.py` |
 | How do we know the left-out family really is unseen? | `src/c03/models/unseen.py` `stretches` | `test_a_left_out_family_leaves_no_trace_in_the_stretches` |
+| Which simple statistics look for unusual minutes, and why several time scales? | `src/c03/models/scan.py`, `protocols/M5_scan.md` | `tests/unit/test_scan.py` |
+| How is an order book built from updates only, and how do we know it is right? | `src/c03/orderbook/rebuild.py`, `protocols/L2_orderbook.md` | `test_rebuilt_book_equals_a_simple_one` |
+| How were the order-book days chosen? | `src/c03/orderbook/build.py` `plan` | `test_plan_is_fixed_and_covers_all_splits` |
 | Why a transformer and not only XGBoost? | `protocols/M2_unseen.md`, `xgboost_disturbed` in `unseen.py` | |
 
 New rows are added at the end of every stage.

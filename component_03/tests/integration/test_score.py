@@ -16,18 +16,18 @@ from c03.scoring import run
 @pytest.fixture
 def frozen(small):
     if not (run.folder() / "frozen.json").exists():
-        assert cli.main(["models", "train"]) == 0 and cli.main(["models", "unseen"]) == 0 and cli.main(["models", "relations"]) == 0 and cli.main(["score", "dev"]) == 0
+        assert cli.main(["models", "train"]) == 0 and cli.main(["models", "unseen"]) == 0 and cli.main(["models", "relations"]) == 0 and cli.main(["models", "scan"]) == 0 and cli.main(["score", "dev"]) == 0
     return json.loads((run.folder() / "frozen.json").read_text())
 
 
 def test_dev_freezes_one_candidate_and_leaves_test_closed(small, frozen):
     c = frozen["candidates"]
-    assert set(c) == {"MEAN3", "SEQ4", "SEQ5", "TWO", "SEQ4A", "SEQ4G", "SEQ4AG"} and frozen["chosen"] in c
+    assert set(c) == {"MEAN3", "SEQ4", "SEQ5", "TWO", "SEQ4A", "SEQ4G", "SEQ4AG", "SEQ4_S", "SEQ4A_S"} and frozen["chosen"] in c
     best = max(x["mean"] for x in c.values())
     assert next(n for n, x in c.items() if x["mean"] >= best - 0.01) == frozen["chosen"]                   # simplest within the margin
     assert set(frozen["left_out"]) == set(frozen["H-S4"]["families"]) and set(frozen["fusion"]["channels"][0]) <= set(run.SINGLE)
     assert len(frozen["H-S4"]["families"]) == 4 and 0 < frozen["levels"]["alert"] < frozen["levels"]["watch"]
-    assert {"H-G1", "H-G2"} <= set(frozen)
+    assert {"H-G1", "H-G2", "H-N1"} <= set(frozen)
     assert frozen["levels"]["CAL_fixed"]["episodes_per_day"] <= 2
     scored = pd.concat([pd.read_parquet(f) for f in (small / "scores").glob("*2024-01-24.parquet")])
     assert scored.ts_utc.min() == pd.Timestamp("2024-01-17", tz="UTC") and scored.ts_utc.max() < pd.Timestamp("2024-01-25", tz="UTC")
@@ -55,7 +55,7 @@ def test_refresh_never_sees_its_own_days(small, frozen, refreshed):
 
 
 def test_refreshed_score_is_complete(small, frozen, refreshed):
-    assert set(refreshed["candidates"]) == {"SEQ4", "SEQ4A", "SEQ4G", "SEQ4AG"} and {"H-G1", "H-G2", "levels", "H-S4"} <= set(refreshed)
+    assert set(refreshed["candidates"]) == {"SEQ4", "SEQ4A", "SEQ4G", "SEQ4AG", "SEQ4_S", "SEQ4A_S"} and {"H-G1", "H-G2", "H-N1", "levels", "H-S4"} <= set(refreshed)
     gain = refreshed["candidates"][refreshed["chosen"]]["mean"] - frozen["candidates"][refreshed["chosen"]]["mean"]
     assert refreshed["gain"] == pytest.approx(gain, abs=1e-4) and refreshed["adopted"] == (gain >= 0.02 and refreshed["pump_loss"] <= 0.02)
     assert refreshed["levels"]["CAL_fixed"]["scored_share"] > 0.8          # one empty minute costs a long stretch

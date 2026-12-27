@@ -1,0 +1,7 @@
+status: frozen          # frozen 2026-12-27 with protocol M5, before any DEV result of the scan
+minutes: 70             # stretch the scan looks back over: ten minutes and the hour before them
+drift: 20               # mean of the last minutes, for slow and steady pressure
+drift_features: 3       # number of features with the largest means that count
+change: 10              # last minutes against the hour before them, for a sudden new state of the market
+noise: 0.05             # added to every variance before the relations between features are removed
+windows: 200000         # normal minutes that define what is usual

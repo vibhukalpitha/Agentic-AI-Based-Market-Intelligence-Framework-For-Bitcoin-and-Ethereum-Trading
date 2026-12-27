@@ -51,6 +51,8 @@
 | 2026-12-26 | Fake breakout becomes an extra family (F8) that is only used as an unseen test, never in training | the author's decision; shares parts with sweep and pump, which must be said beside the result; definition and rule are written before TEST is opened |
 | 2026-12-26 | Spoofing and liquidity manipulation get their own order-book detector plan | the author sees them as main known patterns and the proposal names them; the trade models stay as they are |
 | 2026-12-27 | Round 1 of S4: SEQ4 chosen, H-S4 passed in 4 of 6 families (the printed 5 counted a tie), H-S5 passed | recorded in protocol M2 and `results/S4_round1.md`; round 2 (M3, M4) follows before TEST |
+| 2026-12-27 | A scan of four simple statistics becomes a second channel to be tested (protocol M5, scoring round 3, the last one on DEV) | the weak unseen families need other time scales; in the small check 0.28 to 0.42 without and 0.47 to 0.55 with the monthly refresh; the variants were picked on the same days, so DEV and TEST decide |
+| 2026-12-27 | Order-book detector (protocol L2): 90 days of both coins, own split in time, patterns planted into real books | all days would be over 300 GB; the trial of one day passed its rules. The number of days was picked by Claude and can still be changed by the author |
 
 ## Open
 | Question | Needed by |
@@ -58,7 +60,6 @@
 | Exact PP2 date | now (sets the freeze date) |
 | Deploy host; who builds the shared frontend | S8-S9 |
 | Do other components already use C03 routes? | S8 |
-| CryptoHFTData: file size per hour and gaps, checked on Colab with a few files | L2 part |
 
 ## Known weaknesses and what is done about them (2026-12-26)
 | Weakness | What we do | Stage | What stays open |

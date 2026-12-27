@@ -24,7 +24,9 @@ def fingerprint(folder):
 
 
 class Store:
-    def __init__(self, folder):
+    def __init__(self, folder, earlier=()):
+        """`earlier`: folders of earlier, stopped rounds that are read but not changed."""
+        self.places = [Path(folder), *map(Path, earlier)]
         self.folder, self.pairs, self.windows, self.told = Path(folder), {}, 0, time.time()
 
     def get(self, key, compute, keep):
@@ -32,8 +34,9 @@ class Store:
         if key in self.pairs:
             return self.pairs[key]
         f = self.folder / f"{key}.npy"
-        if f.exists():
-            out = np.load(f)
+        ready = next((p / f.name for p in self.places if (p / f.name).exists()), None)
+        if ready:
+            out = np.load(ready)
         else:
             t = time.time()
             out = compute()

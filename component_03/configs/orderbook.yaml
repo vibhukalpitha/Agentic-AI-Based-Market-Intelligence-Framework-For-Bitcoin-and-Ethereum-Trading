@@ -1,0 +1,15 @@
+status: frozen          # frozen 2026-12-27 with protocol L2, before the days were built
+source: "https://api.cryptohftdata.com/v1/download"
+requests_per_minute: 54 # the provider allows 60 without an account
+splits:                 # own split in time: the order books start after TRAIN and DEV of the trade models
+  TRAIN: {start: "2025-07-01", end: "2026-05-31"}
+  TUNE: {start: "2026-06-01", end: "2026-07-31"}
+  TEST: {start: "2026-08-01", end: "2026-11-30"}
+days: 90                # one day from each of 90 equally long parts of the whole period, for both coins
+seed: 0
+tries: 4                # a day with a missing hour is replaced by another day of its part, at most this often
+tick: 0.01              # price step of both coins
+width: 0.15             # prices further from the first price of the day are left out
+bins_bp: [0.5, 1, 2, 5, 10, 20]              # upper ends of the distance groups around the middle price, in basis points
+largest_within_bp: 10   # where the largest single level is looked for
+quality: {scored_seconds: 0.99, missing_messages: 0.001, price_follows: 0.95, follows_within: 0.0002}
