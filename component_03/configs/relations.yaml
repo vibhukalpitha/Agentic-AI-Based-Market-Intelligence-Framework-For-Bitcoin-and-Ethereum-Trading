@@ -1,0 +1,17 @@
+status: frozen          # frozen 2026-12-26 with protocol M3, before its first DEV run
+comovement:
+  minutes: [5, 15, 30]  # correlation of the features over the last minutes
+  noise: 0.05           # added to every variance: quiet features do not get wild correlations
+  kept_variance: 0.9    # share kept by the PCA; the rest is what normal minutes rarely do
+  windows: 100000       # normal TRAIN minutes of BTC and ETH
+feature_graph:
+  seeds: [0, 1, 2]
+  minutes: 64           # stretch of minutes the network looks back over
+  width: 24             # state per feature
+  place: 8              # learned position of a feature; close features may be connected
+  neighbours: 8         # edges per feature
+  layers: 2
+  lr: 0.004
+  weight_decay: 0.01
+  batch: 256            # normal stretches per step, each used plain and disturbed (disturbances of configs/unseen.yaml)
+  steps: 3000

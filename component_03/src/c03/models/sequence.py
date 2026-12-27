@@ -61,12 +61,14 @@ class SequenceTransformer(Detector):
         self.shape, self.minutes = shape, shape.get("minutes")
         self.net = Net(**shape) if shape else None
 
-    def fit_sequences(self, x, pools, label, weight, seed):
+    def fit_sequences(self, x, pools, label, weight, seed, steps=None):
         """x: [rows, features] without gaps; label per row: 1 event, 0 normal, -1 not used; weight per row.
-        pools: {name: newest rows [n] or all rows [n, minutes]}: `normal` (both jobs; also disturbed), `events` and `small_coins` (job `known` only)."""
+        pools: {name: newest rows [n] or all rows [n, minutes]}: `normal` (both jobs; also disturbed), `events` and `small_coins` (job `known` only).
+        steps: go on from the present weights for so many steps (protocol M4); None: start new."""
         cfg, dev = config.load("unseen")["sequence_transformer"], torch_tools.device()
         torch.manual_seed(seed)
-        self.__init__(minutes=cfg["minutes"], features=x.shape[1], **{k: cfg[k] for k in ("width", "heads", "layers", "dropout")})
+        if steps is None:
+            self.__init__(minutes=cfg["minutes"], features=x.shape[1], **{k: cfg[k] for k in ("width", "heads", "layers", "dropout")})
         net, gen = self.net.to(dev).train(), torch.Generator(dev).manual_seed(seed)
         x, label, weight = (torch.as_tensor(np.asarray(a, np.float32), device=dev) for a in (x, label, weight))
         pools, size = {n: torch.as_tensor(np.asarray(p, np.int32), device=dev) for n, p in pools.items() if len(p)}, cfg["batch"]
@@ -77,14 +79,14 @@ class SequenceTransformer(Detector):
             return rows if rows.ndim == 2 else rows[:, None] + back
 
         opt = torch.optim.AdamW(net.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
-        plan = torch.optim.lr_scheduler.OneCycleLR(opt, cfg["lr"], total_steps=cfg["steps"])
+        plan = torch.optim.lr_scheduler.OneCycleLR(opt, cfg["lr"], total_steps=steps or cfg["steps"])
 
         def mean_loss(logit, y, w=1.0):
             each = nn.functional.binary_cross_entropy_with_logits(logit, y.clamp(min=0), reduction="none") * w
             return (each * (y >= 0)).sum() / (y >= 0).sum()
 
         losses = []
-        for _ in range(cfg["steps"]):
+        for _ in range(steps or cfg["steps"]):
             normal = x[draw("normal")]
             changed, unusual = disturb(normal, x[draw("normal")], gen, cfg["disturb"])
             shown = torch.cat([draw(n) for n in pools if n != "normal"])

@@ -16,17 +16,18 @@ from c03.scoring import run
 @pytest.fixture
 def frozen(small):
     if not (run.folder() / "frozen.json").exists():
-        assert cli.main(["models", "train"]) == 0 and cli.main(["models", "unseen"]) == 0 and cli.main(["score", "dev"]) == 0
+        assert cli.main(["models", "train"]) == 0 and cli.main(["models", "unseen"]) == 0 and cli.main(["models", "relations"]) == 0 and cli.main(["score", "dev"]) == 0
     return json.loads((run.folder() / "frozen.json").read_text())
 
 
 def test_dev_freezes_one_candidate_and_leaves_test_closed(small, frozen):
     c = frozen["candidates"]
-    assert set(c) == {"MEAN3", "SEQ4", "SEQ5", "TWO"} and frozen["chosen"] in c
+    assert set(c) == {"MEAN3", "SEQ4", "SEQ5", "TWO", "SEQ4A", "SEQ4G", "SEQ4AG"} and frozen["chosen"] in c
     best = max(x["mean"] for x in c.values())
     assert next(n for n, x in c.items() if x["mean"] >= best - 0.01) == frozen["chosen"]                   # simplest within the margin
     assert set(frozen["left_out"]) == set(frozen["H-S4"]["families"]) and set(frozen["fusion"]["channels"][0]) <= set(run.SINGLE)
     assert len(frozen["H-S4"]["families"]) == 4 and 0 < frozen["levels"]["alert"] < frozen["levels"]["watch"]
+    assert {"H-G1", "H-G2"} <= set(frozen)
     assert frozen["levels"]["CAL_fixed"]["episodes_per_day"] <= 2
     scored = pd.concat([pd.read_parquet(f) for f in (small / "scores").glob("*2024-01-24.parquet")])
     assert scored.ts_utc.min() == pd.Timestamp("2024-01-17", tz="UTC") and scored.ts_utc.max() < pd.Timestamp("2024-01-25", tz="UTC")
@@ -35,13 +36,49 @@ def test_dev_freezes_one_candidate_and_leaves_test_closed(small, frozen):
         assert not (small / "features" / "test_opened").exists()
 
 
+@pytest.fixture
+def refreshed(small, frozen):
+    if not (run.folder() / "refresh.json").exists():
+        assert cli.main(["models", "refresh"]) == 0 and cli.main(["score", "refresh"]) == 0
+    return json.loads((run.folder() / "refresh.json").read_text())
+
+
+def test_refresh_never_sees_its_own_days(small, frozen, refreshed):
+    from c03.models import refresh
+    names = refresh.months("2024-01-17", "2024-01-24")
+    assert names == ["2024-01-17", "2024-01-21"] and refresh.months("2024-01-23", "2024-01-24") == names[1:]
+    assert refresh.month_of(["2024-01-10", "2024-01-20", "2024-01-21", "2024-01-24"], names).tolist() == [names[0], names[0], names[1], names[1]]
+    for name in names:
+        r, h = refresh.Recent(name), run.History.read("BTCUSDT", name, "2024-01-24")
+        own = h[1][(h[0] >= pd.Timestamp(name, tz="UTC")).to_numpy()]
+        assert len(r.ends(96)) > 4000 and not (r.x[:, None, 0] == own[None, ::50, 0]).any()
+
+
+def test_refreshed_score_is_complete(small, frozen, refreshed):
+    assert set(refreshed["candidates"]) == {"SEQ4", "SEQ4A", "SEQ4G", "SEQ4AG"} and {"H-G1", "H-G2", "levels", "H-S4"} <= set(refreshed)
+    gain = refreshed["candidates"][refreshed["chosen"]]["mean"] - frozen["candidates"][refreshed["chosen"]]["mean"]
+    assert refreshed["gain"] == pytest.approx(gain, abs=1e-4) and refreshed["adopted"] == (gain >= 0.02 and refreshed["pump_loss"] <= 0.02)
+    assert refreshed["levels"]["CAL_fixed"]["scored_share"] > 0.8          # one empty minute costs a long stretch
+
+
 def test_other_settings_keep_test_closed(frozen, monkeypatch):
     monkeypatch.setenv("C03_CFG__SCORING__TIE_MARGIN", "0.5")
     with pytest.raises(ValueError, match="TEST stays closed"):
         cli.main(["score", "test"])
 
 
-def test_test_is_opened_once(small, frozen, monkeypatch, capsys):
+def test_test_stays_closed_until_the_refresh_is_decided(frozen, refreshed, monkeypatch):
+    f = run.folder() / "refresh.json"
+    text = f.read_text()
+    for content in (None, json.dumps({**refreshed, "adopted": True})):
+        f.unlink() if content is None else f.write_text(content)
+        with pytest.raises(ValueError, match="TEST stays closed"):
+            cli.main(["score", "test"])
+    f.write_text(text)
+
+
+def test_test_is_opened_once(small, frozen, refreshed, monkeypatch, capsys):
+    (run.folder() / "refresh.json").write_text(json.dumps({**refreshed, "adopted": False}))
     assert cli.main(["score", "test"]) == 0
     r = json.loads((run.folder() / "result_test.json").read_text())
     assert r["events"] == {"A": 8, "B": 8} and set(r["detectors"]) == {"fused", *run.SINGLE, *run.RULES}

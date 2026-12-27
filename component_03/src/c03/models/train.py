@@ -1,7 +1,9 @@
-"""Commands: python -m c03 models <train | unseen | pumps | report | oof | pack>.
+"""Commands: python -m c03 models <train | unseen | relations | refresh | pumps | report | oof | pack>.
 
   train   protocol M1: choose the window, train all detectors, baselines and checks (GPU)
   unseen  protocol M2: the detectors for unseen kinds of manipulation (GPU)
+  relations  protocol M3: co-movement of the features and the temporal graph network (GPU)
+  refresh  protocol M4: every month of DEV and CAL the models learn from the last 30 days (GPU)
   pumps   rehearsal of V2: the trained models on real pumps of late 2019
   report  results/S3.md from the saved result
   oof     out-of-fold scores for S4, once the models are final (GPU)
@@ -252,6 +254,21 @@ def cmd_unseen(a):
     return 0
 
 
+def cmd_relations(a):
+    from c03.models import relations
+    relations.train_all(load_data())
+    print("detectors for relations between features are trained")
+    return 0
+
+
+def cmd_refresh(a):
+    from c03.models import refresh
+    s = config.load("splits")["splits"]
+    refresh.train_all(load_data(), s["DEV"]["start"], s["CAL"]["end"], left_out_until=s["DEV"]["end"])
+    print("the models of every month are trained")
+    return 0
+
+
 def cmd_oof(a):
     folder = round_folder()
     result = read_json(folder, "result_M1.json")
@@ -352,7 +369,7 @@ def cmd_pack(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 models", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["train", "unseen", "pumps", "report", "oof", "pack"])
+    ap.add_argument("cmd", choices=["train", "unseen", "relations", "refresh", "pumps", "report", "oof", "pack"])
     a = ap.parse_args(argv)
     c03_logging.setup()
-    return {"train": cmd_train, "unseen": cmd_unseen, "pumps": cmd_pumps, "report": cmd_report, "oof": cmd_oof, "pack": cmd_pack}[a.cmd](a)
+    return {"train": cmd_train, "unseen": cmd_unseen, "relations": cmd_relations, "refresh": cmd_refresh, "pumps": cmd_pumps, "report": cmd_report, "oof": cmd_oof, "pack": cmd_pack}[a.cmd](a)

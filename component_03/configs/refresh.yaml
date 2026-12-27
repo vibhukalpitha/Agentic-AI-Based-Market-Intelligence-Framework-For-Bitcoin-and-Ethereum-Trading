@@ -1,0 +1,6 @@
+status: frozen          # frozen 2026-12-27 with protocol M4, before its first run
+every: month            # at the start of every month of the days that are scored
+recent_days: 30         # half of the normal minutes comes from these days, the other half from TRAIN
+steps: 400              # further training steps of the transformer and of the graph networks
+candidates: [SEQ4, SEQ4A, SEQ4G, SEQ4AG]
+adopt: {min_gain: 0.02, max_pump_loss: 0.02}

@@ -21,6 +21,10 @@
 | What was fixed before seeing results? | `protocols/` | |
 | Why did the transformer get worse on synthetic events in round 2? | `protocols/M1_models.md`, result of repair round 2 | |
 | How are three detectors joined into one score? | `src/c03/scoring/fusion.py`, `protocols/S4_score.md` | `tests/unit/test_scoring.py` |
+| The market changes. How do the models keep up? | `src/c03/models/refresh.py`, `src/c03/scoring/refreshed.py`, `protocols/M4_refresh.md` | `test_refresh_never_sees_its_own_days` |
+| What does the T-GNN do without an order book? | `src/c03/models/graph.py`, `protocols/M3_graph.md` | `test_graph_looks_back_only_and_the_short_way_is_equal`, `test_every_feature_has_few_neighbours_and_no_edges_means_no_messages` |
+| How does a broken relation between features show? | `src/c03/models/comovement.py` | `test_comovement_sees_a_broken_relation_and_not_a_larger_move` |
+| What happens when scoring is stopped halfway? | `src/c03/scoring/saved.py` | `test_a_stopped_run_goes_on_and_both_outputs_need_one_pass` |
 | Where does the 0-100 Integrity Score come from? | `src/c03/scoring/integrity.py` `p_values`, `display_score` | `test_p_values_match_a_slow_loop`, `test_display_score_has_the_agreed_points` |
 | How is the ALERT level set? | `integrity.py` `budget_level`, `adaptive_level` | `test_budget_level_keeps_the_budget`, `test_adaptive_level_brings_the_rate_back_after_a_shift` |
 | How do we know TEST was opened only once? | `src/c03/scoring/run.py` `cmd_test` | `test_test_is_opened_once` |

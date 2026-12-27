@@ -46,11 +46,15 @@
 | 2026-12-26 | New transformer with two jobs (known patterns, unknown patterns), protocol M2; M1 models stay as they are | the old one learned six shapes and not what is normal; a small check found 0.71 of unseen events against 0.31 for XGBoost |
 | 2026-12-26 | The name "Integrity Score" and an integrity monitor as such are not claimed as new | AIMM-X (2026) uses the same name |
 | 2026-12-26 | `score dev` keeps finished parts on Drive, runs the sequence transformer once for both outputs and works without a GPU | a power cut and the GPU limit stopped the first run; no setting changed, checked on the small made-up market: same tables, choice and levels, scores equal within 0.000002 |
+| 2026-12-26 | A small T-GNN returns, with the trade features as nodes instead of order-book levels; next to it a simple co-movement score (protocol M3) | both passed the rule written before the test, but the gain from the graph's edges did not come back in a repeat; the author asked for it; both go to a full training with and without edges, before TEST is opened |
+| 2026-12-26 | The models are refreshed every month with recent normal minutes (protocol M4, to be tested on DEV) | the market changes: small models that found 0.71 beside their training days found 0.21 to 0.28 one to two years later, and 0.39 to 0.49 after a refresh |
+| 2026-12-26 | Fake breakout becomes an extra family (F8) that is only used as an unseen test, never in training | the author's decision; shares parts with sweep and pump, which must be said beside the result; definition and rule are written before TEST is opened |
+| 2026-12-26 | Spoofing and liquidity manipulation get their own order-book detector plan | the author sees them as main known patterns and the proposal names them; the trade models stay as they are |
+| 2026-12-27 | Round 1 of S4: SEQ4 chosen, H-S4 passed in 4 of 6 families (the printed 5 counted a tie), H-S5 passed | recorded in protocol M2 and `results/S4_round1.md`; round 2 (M3, M4) follows before TEST |
 
 ## Open
 | Question | Needed by |
 |---|---|
-| Does a small T-GNN on the trade features add anything (protocol M3)? The master report removed it, the proposal promises it with an ablation | before TEST is opened |
 | Exact PP2 date | now (sets the freeze date) |
 | Deploy host; who builds the shared frontend | S8-S9 |
 | Do other components already use C03 routes? | S8 |
@@ -81,4 +85,4 @@ Tardis: the first day of every month is free without a key (cross-check).
 | 31 Dec | S5 evidence, S6 real-label checks |
 | 1 Jan | S7 impact and recovery |
 | after 1 Jan | S8, S9, and the order-book (L2) part |
-Never cut: tests, protocols, V0, V2, viva map. First to go: F7 spoofing, then the L2 model variant.
+Never cut: tests, protocols, V0, V2, viva map. Order-book part (spoofing, liquidity): plan with the author on 27 Dec; not cut without asking.

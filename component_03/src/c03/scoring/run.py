@@ -1,6 +1,7 @@
-"""Commands: python -m c03 score <dev | test | report | pack>   (protocol S4)
+"""Commands: python -m c03 score <dev | refresh | test | report | pack>   (protocols S4, M4)
 
   dev     choose and freeze the fused score on DEV, set the ALERT level on CAL, hypotheses H-S4 and H-S5
+  refresh the same choice with models that are refreshed every month; adopted or not by the rule of protocol M4
   test    open TEST once with the frozen settings: H-S1, H-S2, H-S3, H-S6, H-S7
   report  results/S4.md
   pack    frozen settings, results and scored minutes in one small zip for the laptop
@@ -19,7 +20,7 @@ from c03.common.hashing import sha256_config
 from c03.common.versions import libraries
 from c03.features import build as features
 from c03.features.trade_features import feature_names
-from c03.models import evaluate, pump_check, train, unseen
+from c03.models import evaluate, pump_check, relations, train, unseen
 from c03.models.base import read_json, write_json
 from c03.scoring import integrity
 from c03.scoring.fusion import Fusion, TailRank
@@ -29,7 +30,7 @@ from c03.synth import plan
 log = logging.getLogger("c03.scoring")
 RULES = ("max_z", "price_only", "isolation_forest", "one_liner")
 LONG = {"sequence_known": "known", "sequence_unknown": "unknown"}      # the two outputs of the sequence transformer (protocol M2)
-SINGLE = train.MAIN + tuple(LONG) + ("xgboost_disturbed",)
+SINGLE = train.MAIN + tuple(LONG) + ("xgboost_disturbed",) + tuple(relations.CLASSES)
 
 
 def folder():
@@ -37,7 +38,7 @@ def folder():
 
 
 def settings():
-    return sha256_config({"models": unseen.settings(), "scoring": config.load("scoring")})
+    return sha256_config({"models": unseen.settings(), "relations": relations.settings(), "scoring": config.load("scoring")})
 
 
 class Detectors:
@@ -53,6 +54,7 @@ class Detectors:
         long = [self.load_long(s) for s in seeds]
         self.models |= {n: [m[n] for m in long] for n in LONG}
         self.models["xgboost_disturbed"] = [Saved(unseen.load("xgboost_disturbed", s), fingerprint(unseen.folder("xgboost_disturbed", s)), self.store) for s in seeds]
+        self.models |= {n: [Saved(relations.load(n, s), fingerprint(relations.folder(n, s)), self.store) for s in relations.seeds(n)] for n in relations.CLASSES}
         self.models |= {n: self.load(n, cfg["seeds"][:1]) for n in ("max_z", "one_liner")}
         self.models["price_only"] = [pump_check.PriceOnly()]
 
@@ -95,18 +97,23 @@ def score_minutes(model, z, minutes):
 class History:
     """Real minutes of one period (without synthetic events) for both symbols, scored by all detectors, with the week before it."""
 
-    def __init__(self, detectors, first, last):
+    def __init__(self, detectors, first, last, score=None):
+        """score(symbol, times, z) -> {name: values}; by default the detectors score all minutes."""
         self.W = detectors.W
         self.first, self.last, self.tables, self.z = first, last, {}, {}
-        start = pd.Timestamp(first, tz="UTC") - pd.Timedelta(days=config.load("scoring")["reference_days"] + 1)
         for symbol in config.load("data")["symbols"]:
-            t = pd.read_parquet(paths.data_dir() / "features" / f"{symbol}.parquet",
-                                filters=[("ts_utc", ">=", start), ("ts_utc", "<", pd.Timestamp(last, tz="UTC") + pd.Timedelta(days=1))])
-            z = t[feature_names()].to_numpy(np.float32)
-            s = detectors.score(lambda m: score_minutes(m, z, detectors.W))
+            times, z = self.read(symbol, first, last)
+            s = score(symbol, times, z) if score else detectors.score(lambda m: score_minutes(m, z, detectors.W))
             self.z[symbol] = z
-            self.tables[symbol] = pd.DataFrame({"ts_utc": t["ts_utc"].to_numpy(), **s})
+            self.tables[symbol] = pd.DataFrame({"ts_utc": times.to_numpy(), **s})
             self.tables[symbol]["date"] = pd.DatetimeIndex(self.tables[symbol]["ts_utc"]).strftime("%Y-%m-%d")
+
+    @staticmethod
+    def read(symbol, first, last):
+        """(times, z-values) of the real minutes of a period and of the week before it."""
+        start = pd.Timestamp(first, tz="UTC") - pd.Timedelta(days=config.load("scoring")["reference_days"] + 1)
+        t = pd.read_parquet(paths.data_dir() / "features" / f"{symbol}.parquet", filters=[("ts_utc", ">=", start), ("ts_utc", "<", pd.Timestamp(last, tz="UTC") + pd.Timedelta(days=1))])
+        return t["ts_utc"], t[feature_names()].to_numpy(np.float32)
 
     def ranks_with(self, rank, other):
         """Per symbol the ranks of all detectors, where `other` = {name: (model, rank)} replaces some."""
@@ -159,7 +166,7 @@ def describe(found, delay, events):
 class Dev:
     """The minutes of M1's DEV evaluation, scored by all detectors and by the models that never saw one family."""
 
-    def __init__(self, detectors):
+    def __init__(self, detectors, score=True):
         self.data, self.det = train.load_data(), detectors
         self.run = train.Run(self.data, detectors.root, detectors.arm)
         i, cfg = self.data.info, config.load("scoring")
@@ -167,7 +174,11 @@ class Dev:
         self.ref = np.sort(np.random.default_rng(4).choice(normal, min(cfg["rank_reference"], len(normal)), replace=False))
         self.rows = {v: np.flatnonzero(((i.version == v) & (i.split == "DEV")).to_numpy()) for v in ("A", "B")}
         self.all = np.unique(np.r_[self.ref, self.run.dev_clean, self.rows["A"], self.rows["B"]])
-        self.scores = detectors.score(self._score)
+        if score:
+            self._rank_all()
+
+    def _rank_all(self):
+        self.scores = self.det.score(self._score)
         self.rank = {n: TailRank.fit(self.at(s, self.ref)) for n, s in self.scores.items()}
         self.ranks, self.rank_without = {n: self.rank[n](s) for n, s in self.scores.items()}, {}
 
@@ -212,9 +223,50 @@ class Pumps:
         return pump_check.measure(np.split(values, self.cuts), self.announced, config.load("models")["evaluation"])
 
 
+def choose(dev, pumps, left_out, candidates):
+    """Protocol M2, section 4: (table, fusions, unseen events found, name of the choice)."""
+    family = dev.run.events["A"]["family"].to_numpy()
+    table, fusions, new_kinds = {}, {}, {}
+    for n, channels in candidates.items():
+        fusions[n] = Fusion.fit(channels, dev.at_ref(dev.ranks))
+        unseen_found = np.zeros(len(family), bool)
+        for x, ranks in left_out.items():
+            unseen_found |= (family == x) & dev.recall(Fusion.fit(channels, dev.at_ref(ranks))(ranks))[0]
+        new_kinds[n] = unseen_found
+        seen, real = dev.recall(fusions[n](dev.ranks))[0].mean(), pumps.measure(fusions[n](pumps.ranks))[0].mean()
+        new = float(np.mean([unseen_found[family == x].mean() for x in left_out]))
+        table[n] = {"channels": channels, "seen": round(float(seen), 3), "unseen": round(new, 3), "real_pumps": round(float(real), 3), "mean": round(float(np.mean([seen, new, real])), 4),
+                    "unseen_by_family": {x: round(float(unseen_found[family == x].mean()), 3) for x in left_out}}
+        log.info("%s: %s", n, table[n])
+    best = max(t["mean"] for t in table.values())
+    name = next(n for n, t in table.items() if t["mean"] >= best - config.load("scoring")["tie_margin"])
+    return table, fusions, new_kinds, name
+
+
+def set_levels(out, history, dev, fused_dev):
+    """Protocol S4, section 4: ALERT and WATCH on CAL, and how many DEV events reach them."""
+    cfg, s, events = config.load("scoring"), config.load("splits")["splits"], dev.run.events
+    cal = (s["CAL"]["start"], s["CAL"]["end"])
+    p = [t["p"].to_numpy() for t in history.period(*cal).values()]
+    alert = integrity.budget_level(p, cfg["alert_budget_per_day"], cfg["episode_gap_minutes"])
+    ratio = cfg["p_levels"]["watch"] / cfg["p_levels"]["alert"]
+    fixed = burden(history, *cal, alert, adaptive=False)
+    adaptive = burden(history, *cal, alert, adaptive=True)
+    out["levels"] = {"alert": alert, "watch": round(alert * ratio, 6), "adaptive": adaptive["distance"] < fixed["distance"] and adaptive["episodes_per_day"] <= cfg["alert_budget_per_day"], "CAL_fixed": fixed, "CAL_adaptive": adaptive}
+    out["dev_alert_recall"] = alert_recall(history, out["levels"], {"A": injected_days(dev, fused_dev, "A"), "B": injected_days(dev, fused_dev, "B")}, events)
+    pot = integrity.pot_threshold(history.days("fused", s["DEV"]["start"], s["DEV"]["end"])[0], alert)
+    x, q = history.days("fused", *cal)[0], history.days("p", *cal)[0]
+    ours, theirs = q <= alert, x > pot
+    out["spot"] = {"threshold": round(pot, 4), "share_ours": round(float(ours.mean()), 5), "share_spot": round(float(theirs.mean()), 5),
+                   "both_of_either": round(float((ours & theirs).sum() / max((ours | theirs).sum(), 1)), 3)}
+
+
 def cmd_dev(a):
     if (folder() / "result_test.json").exists():
         raise ValueError("TEST was already opened: the frozen score cannot be changed any more")
+    if (folder() / "frozen.json").exists() and read_json(folder(), "frozen.json")["settings"] == settings():
+        print(markdown(read_json(folder(), "frozen.json"), None))              # finished before
+        return 0
     cfg, det = config.load("scoring"), Detectors()
     ev, last_train = config.load("models")["evaluation"], config.load("splits")["splits"]["TRAIN"]["end"]
     dev = Dev(det)
@@ -222,20 +274,7 @@ def cmd_dev(a):
     events, family = dev.run.events, dev.run.events["A"]["family"].to_numpy()
     left_out = {x: dev.without(x) for x in sorted(set(family))}
 
-    # protocol M2, section 4: choose the fused score
-    table, fusions = {}, {}
-    for n, channels in cfg["candidates"].items():
-        fusions[n] = Fusion.fit(channels, dev.at_ref(dev.ranks))
-        unseen_found = np.zeros(len(family), bool)
-        for x, ranks in left_out.items():
-            unseen_found |= (family == x) & dev.recall(Fusion.fit(channels, dev.at_ref(ranks))(ranks))[0]
-        seen, real = dev.recall(fusions[n](dev.ranks))[0].mean(), pumps.measure(fusions[n](pumps.ranks))[0].mean()
-        new = float(np.mean([unseen_found[family == x].mean() for x in left_out]))
-        table[n] = {"channels": channels, "seen": round(float(seen), 3), "unseen": round(new, 3), "real_pumps": round(float(real), 3), "mean": round(float(np.mean([seen, new, real])), 4),
-                    "unseen_by_family": {x: round(float(unseen_found[family == x].mean()), 3) for x in left_out}}
-        log.info("%s: %s", n, table[n])
-    best = max(t["mean"] for t in table.values())
-    name = next(n for n, t in table.items() if t["mean"] >= best - cfg["tie_margin"])
+    table, fusions, new_kinds, name = choose(dev, pumps, left_out, cfg["candidates"])
     chosen = fusions[name]
     out = {"protocol": "S4", "settings": settings(), "libraries": libraries(), "candidates": table, "chosen": name, "fusion": chosen.to_dict()}
 
@@ -257,32 +296,25 @@ def cmd_dev(a):
     rows, rules = {}, {n: dev.recall(dev.ranks[n])[0] for n in RULES}
     for x in left_out:
         base = max(float(r[family == x].mean()) for r in rules.values())
-        rows[x] = {"unseen": table[name]["unseen_by_family"][x], "seen": out["detectors"]["fused"]["A"]["by_family"][x], "best_rule": round(base, 3), "above": table[name]["unseen_by_family"][x] > base}
+        rows[x] = {"unseen": table[name]["unseen_by_family"][x], "seen": out["detectors"]["fused"]["A"]["by_family"][x], "best_rule": round(base, 3), "above": float(new_kinds[name][family == x].mean()) > base}
     out["H-S4"] = {"families": rows, "above": sum(r["above"] for r in rows.values()), "pass": sum(r["above"] for r in rows.values()) >= 4}
+
+    # protocol M3: does the graph add anything?
+    alone = {n: dev.recall(dev.ranks[n])[0] for n in ("feature_graph", "feature_graph_no_edges")}
+    for h, (with_it, without_it) in {"H-G1": (new_kinds["SEQ4AG"], new_kinds["SEQ4A"]), "H-G2": (alone["feature_graph"], alone["feature_graph_no_edges"])}.items():
+        d, ci = compare(with_it, without_it, events["A"]["date"])
+        out[h] = {"with": round(float(with_it.mean()), 3), "without": round(float(without_it.mean()), 3), "difference": d, "ci95": ci, "pass": ci[0] > 0}
 
     # section 4: levels on CAL
     s = config.load("splits")["splits"]
     fused = lambda t: chosen({n: dev.rank[n](t[n]) for n in chosen.inputs})
     history = History(det, s["DEV"]["start"], s["CAL"]["end"])
     history.add_fused(fused)
-    cal = (s["CAL"]["start"], s["CAL"]["end"])
-    p = [t["p"].to_numpy() for t in history.period(*cal).values()]
-    alert = integrity.budget_level(p, cfg["alert_budget_per_day"], cfg["episode_gap_minutes"])
-    ratio = cfg["p_levels"]["watch"] / cfg["p_levels"]["alert"]
-    fixed = burden(history, *cal, alert, adaptive=False)
-    adaptive = burden(history, *cal, alert, adaptive=True)
-    out["levels"] = {"alert": alert, "watch": round(alert * ratio, 6), "adaptive": adaptive["distance"] < fixed["distance"] and adaptive["episodes_per_day"] <= cfg["alert_budget_per_day"], "CAL_fixed": fixed, "CAL_adaptive": adaptive}
-    out["dev_alert_recall"] = alert_recall(history, out["levels"], {"A": injected_days(dev, fused_dev, "A"), "B": injected_days(dev, fused_dev, "B")}, events)
-    pot = integrity.pot_threshold(history.days("fused", s["DEV"]["start"], s["DEV"]["end"])[0], alert)
-    x, q = history.days("fused", *cal)[0], history.days("p", *cal)[0]
-    ours, theirs = q <= alert, x > pot
-    out["spot"] = {"threshold": round(pot, 4), "share_ours": round(float(ours.mean()), 5), "share_spot": round(float(theirs.mean()), 5),
-                   "both_of_either": round(float((ours & theirs).sum() / max((ours | theirs).sum(), 1)), 3)}
+    set_levels(out, history, dev, fused_dev)
     out["rank"] = {n: dev.rank[n].to_dict() for n in columns if n != "fused"}
     out["left_out"] = {x: {"rank": {n: r.to_dict() for n, r in dev.rank_without[x].items()}, "fusion": Fusion.fit(chosen.channels, dev.at_ref(left_out[x])).to_dict()} for x in left_out}
     write_json(folder(), "frozen.json", out)
     save_scores(history)
-    det.store.clear()
     print(markdown(out, None))
     return 0
 
@@ -339,6 +371,11 @@ def cmd_test(a):
     frozen = read_json(folder(), "frozen.json")
     if frozen["settings"] != settings():
         raise ValueError("the frozen score belongs to other settings: TEST stays closed")
+    if not (folder() / "result_test.json").exists():
+        if not (folder() / "refresh.json").exists():
+            raise ValueError("protocol M4 is not decided yet (`score refresh`): TEST stays closed")
+        if read_json(folder(), "refresh.json")["adopted"]:
+            raise ValueError("the refreshed score was adopted: TEST needs the models of its own months, TEST stays closed")
     if (folder() / "result_test.json").exists():
         print("TEST was opened before. This is the stored result; it is not computed again.\n")
         print(markdown(frozen, read_json(folder(), "result_test.json")))
@@ -441,7 +478,9 @@ def markdown(r, test):
     lines += [f"| {f} | {v['unseen']:.2f} | {v['seen']:.2f} | {v['best_rule']:.2f} |" for f, v in r["H-S4"]["families"].items()]
     h, l = r["H-S5"], r["levels"]
     lines += ["", f"H-S4: above the best simple rule in {r['H-S4']['above']} of {len(fam)} families: {word(r['H-S4']['pass'])}",
-              f"H-S5: real 2019 pumps {h['recall']:.3f} against price only {h['price_only']:.3f}, minus chance {ci(h['above_chance_ci95'])}: {word(h['pass'])}", "",
+              f"H-S5: real 2019 pumps {h['recall']:.3f} against price only {h['price_only']:.3f}, minus chance {ci(h['above_chance_ci95'])}: {word(h['pass'])}",
+              *[f"{k}: {what}, all events: {r[k]['with']:.3f} against {r[k]['without']:.3f}, difference {ci(r[k]['ci95'])}: {word(r[k]['pass'])}"
+                for k, what in (("H-G1", "graph network added to SEQ4A, unseen families"), ("H-G2", "graph network alone, with against without edges"))], "",
               "## Levels (CAL, untouched real days)", f"ALERT p <= {l['alert']}, WATCH p <= {l['watch']}, {'adaptive (ACI)' if l['adaptive'] else 'fixed'} level.", "",
               "| Level | ALERT minutes / level | Episodes per symbol-day | Monthly distance |", "|---|---|---|---|"]
     lines += [f"| {n} | {l[k]['alert_share_over_level']:.2f} | {l[k]['episodes_per_day']:.2f} | {l[k]['distance']:.3f} |" for n, k in (("fixed", "CAL_fixed"), ("adaptive", "CAL_adaptive"))]
@@ -493,7 +532,8 @@ def cmd_pack(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 score", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["dev", "test", "report", "pack"])
+    ap.add_argument("cmd", choices=["dev", "refresh", "test", "report", "pack"])
     a = ap.parse_args(argv)
     c03_logging.setup()
-    return {"dev": cmd_dev, "test": cmd_test, "report": cmd_report, "pack": cmd_pack}[a.cmd](a)
+    from c03.scoring.refreshed import cmd_refresh
+    return {"dev": cmd_dev, "refresh": cmd_refresh, "test": cmd_test, "report": cmd_report, "pack": cmd_pack}[a.cmd](a)

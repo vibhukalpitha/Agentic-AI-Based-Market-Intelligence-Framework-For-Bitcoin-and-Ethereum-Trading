@@ -55,7 +55,20 @@ TRAIN days only, BTC and ETH. Training: 139 clean symbol-days, 944 events. Test:
 - The full training uses more steps and larger batches than this check (3,000 against 1,500; about four times the batch). That size was not checked.
 
 ## Result
-Training finished 2026-12-26 11:38 UTC on a T4 (12 detectors). The first `python -m c03 score dev` was stopped by a power cut before it printed or stored any result; it is run again with the same models and settings.
+Training finished 2026-12-26 11:38 UTC on a T4 (12 detectors). The first `python -m c03 score dev` was stopped by a power cut before it printed or stored any result; it ran again with the same models and settings on a CPU (code 0752c03, settings 39dd01110150, finished 17:22 UTC).
+
+**SEQ4 chosen** (autoencoder, XGBoost and both outputs of the new transformer). TEST not opened. Full table: `results/S4_round1.md`.
+| Candidate | Shown | Unseen | Real 2019 pumps | Mean |
+|---|---|---|---|---|
+| MEAN3 (S4 baseline) | 0.700 | 0.161 | 1.000 | 0.620 |
+| **SEQ4** | 0.863 | 0.372 | 1.000 | 0.745 |
+| SEQ5 | 0.838 | 0.303 | 1.000 | 0.714 |
+| TWO | 0.812 | 0.330 | 0.981 | 0.708 |
+
+- H-S4 passed, but narrowly: above the best simple rule in **4 of 6** unseen families. The printed "5 of 6" counted a tie on F5 (2 of 26 events each) as above, because one side was rounded; the code is corrected.
+  F3 (0.04 against 0.00) and F6 (0.07 against 0.04) are above by one event each. Unseen pump and dump falls below the simple rule (0.23 against 0.92). Clear gains: wash (0.96 against 0.04).
+- H-S5 passed. Alone, `sequence_known` finds more shown events than the fused score (0.900 against 0.863); `sequence_unknown` finds 0.250.
+- The small check above (unseen 0.71) was far too optimistic. Protocol M4 looks into why.
 
 ## Changes after freeze
 - 2026-12-26, before any result was seen: faster scoring code and resuming (`scoring/saved.py`, `Net.newest`). No setting, model or rule changed.
