@@ -64,7 +64,7 @@ def main(argv=None):
         sub.add_parser("models", help="train and compare the detectors (protocol M1): train, pumps, report, oof, pack")
         sub.add_parser("score", help="fused score and Integrity Score (protocol S4): dev, test, report, pack")
         sub.add_parser("move", help="take the scoring work to another machine and back: pack, unpack, results, merge")
-        sub.add_parser("orderbook", help="rebuilt order books, one row per second (protocol L2): plan, days, verify")
+        sub.add_parser("orderbook", help="rebuilt order books, one row per second (protocol L2): plan, days, verify, train, tune, test, pack")
         p = sub.add_parser("pack-1m", help="zip bars_1m for the one laptop download")
         p.add_argument("--store")
         p.add_argument("--out")

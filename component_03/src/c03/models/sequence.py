@@ -61,11 +61,12 @@ class SequenceTransformer(Detector):
         self.shape, self.minutes = shape, shape.get("minutes")
         self.net = Net(**shape) if shape else None
 
-    def fit_sequences(self, x, pools, label, weight, seed, steps=None):
+    def fit_sequences(self, x, pools, label, weight, seed, steps=None, cfg=None):
         """x: [rows, features] without gaps; label per row: 1 event, 0 normal, -1 not used; weight per row.
         pools: {name: newest rows [n] or all rows [n, minutes]}: `normal` (both jobs; also disturbed), `events` and `small_coins` (job `known` only).
-        steps: go on from the present weights for so many steps (protocol M4); None: start new."""
-        cfg, dev = config.load("unseen")["sequence_transformer"], torch_tools.device()
+        steps: go on from the present weights for so many steps (protocol M4); None: start new.
+        cfg: shape and training plan; None: the one of protocol M2."""
+        cfg, dev = cfg or config.load("unseen")["sequence_transformer"], torch_tools.device()
         torch.manual_seed(seed)
         if steps is None:
             self.__init__(minutes=cfg["minutes"], features=x.shape[1], **{k: cfg[k] for k in ("width", "heads", "layers", "dropout")})

@@ -1,0 +1,148 @@
+import json
+import zipfile
+
+import numpy as np
+import pandas as pd
+import pytest
+
+pytest.importorskip("numba")
+pytest.importorskip("torch")
+pytest.importorskip("xgboost")
+
+from c03.common import config
+from c03.data.barstore import write_parquet_atomic
+from c03.orderbook import build, detector, features, plant, rebuild, result
+
+BINS = config.load("orderbook")["bins_bp"]
+
+
+def book(seed):
+    """A day whose depth moves around, with ordinary large orders now and then."""
+    rng, n = np.random.default_rng(seed), plant.DAY
+    middle = 100_000 + np.round(np.cumsum(rng.normal(size=n)) * 2)
+    t = {"ts_utc": pd.date_range("2026-01-05", periods=n, freq="s", tz="UTC"), "bid": middle - 1, "ask": middle + 1, "messages": 1.0 + rng.poisson(9, n), "best_moves": rng.poisson(1, n).astype(float)}
+    for s in plant.SIDES:
+        t |= {f"{k}_{s}_{b:g}": v * rng.lognormal(0, 0.3, n) for k, v in (("depth", 2.0), ("added", 0.5), ("taken", 0.5)) for b in BINS}
+        t |= {f"largest_{s}": rng.lognormal(0, 0.3, n), f"largest_{s}_bp": rng.uniform(0, 10, n)}
+    return pd.DataFrame(t)[["ts_utc", *rebuild.columns()]]
+
+
+@pytest.fixture(scope="module")
+def table():
+    return book(0)
+
+
+def test_features_look_back_only(table):
+    x, rules = features.views(table)
+    assert x.shape == (2, plant.DAY, len(features.names())) and np.isnan(x[:, 1000]).all() and np.isfinite(x[:, 3600:]).all()
+    later = table.copy()
+    later.iloc[50_000:, 1:] = book(1).iloc[50_000:, 1:]
+    y, other = features.views(later)
+    np.testing.assert_array_equal(x[:, :50_000], y[:, :50_000])
+    assert all(np.array_equal(rules[n][:, :50_000], other[n][:, :50_000], equal_nan=True) for n in features.RULES)
+
+
+def test_both_sides_are_mirrored(table):
+    swapped = table.copy()
+    for c in table.columns:
+        if "_bid" in c:
+            swapped[c], swapped[c.replace("_bid", "_ask")] = table[c.replace("_bid", "_ask")], table[c]
+    x, _ = features.views(table)
+    y, _ = features.views(swapped)
+    np.testing.assert_allclose(x[0, 4000:, :-1], y[1, 4000:, :-1])                       # all but the price move
+    np.testing.assert_allclose(x[0, 4000:, -1], -x[1, 4000:, -1])
+
+
+def test_every_rule_reacts_to_its_pattern(table):
+    day = plant.Day(table)
+    day.wait(0, day.middle[5000] - 10, 60.0, 5000, 5030)
+    day.pull(1, 0.95, 10, 9000, 9060, 5)
+    _, r = features.views(day.result())
+    highest = lambda n, a, b: r[n][:, a:b].max() / np.nanquantile(r[n][:, 10_000:], 0.999)
+    assert highest("rule_largest", 5000, 5030) > 1.5 and highest("rule_one_sided", 5000, 5030) > 1.5 and highest("rule_cancelled", 5030, 5031) > 1.5 and highest("rule_empty", 9000, 9060) > 1.5
+    assert r["rule_one_sided"][0, 5010] > 0 > r["rule_one_sided"][1, 5010]
+
+
+DAYS = {"TRAIN": ["2026-01-05", "2026-01-15", "2026-02-05", "2026-02-15"], "TUNE": ["2026-06-05", "2026-07-05"], "TEST": ["2026-08-05", "2026-09-05"]}
+SMALL = {"SEEDS": "[0]", "VALIDATION_EVERY": "2", "DATA__COPIES": "1", "DATA__NORMAL_STRETCHES": "20", "SEQUENCE_TRANSFORMER__STEPS": "3", "SEQUENCE_TRANSFORMER__WIDTH": "8", "SEQUENCE_TRANSFORMER__LAYERS": "1",
+         "SEQUENCE_TRANSFORMER__BATCH": "{normal: 8, events: 8}", "EVALUATION__BOOTSTRAP": "50"}
+
+
+@pytest.fixture(scope="module")
+def root(tmp_path_factory):
+    return tmp_path_factory.mktemp("l2")
+
+
+@pytest.fixture
+def world(root, monkeypatch):
+    """Four TRAIN days, two TUNE and two TEST days of one coin, with very small models. The files stay for the next test."""
+    monkeypatch.setenv("C03_DATA_DIR", str(root))
+    monkeypatch.setenv("C03_MODELS_DIR", str(root / "models"))
+    for k, v in SMALL.items():
+        monkeypatch.setenv(f"C03_CFG__ORDERBOOK_DETECTOR__{k}", v)
+    monkeypatch.setenv("C03_CFG__MODELS__XGBOOST__N_ESTIMATORS", "20")
+    monkeypatch.setattr(build, "plan", lambda: [[d] for v in DAYS.values() for d in v])
+    load = config.load
+    monkeypatch.setattr(config, "load", lambda n: {**load(n), "symbols": ["BTCUSDT"]} if n == "data" else load(n))
+    for k, d in enumerate(d for v in DAYS.values() for d in v):
+        if build.file_of("BTCUSDT", d).exists():
+            continue
+        meta = {"settings": build.settings(), "symbol": "BTCUSDT", "date": d, "split": build.split_of(d), "seconds_with_book": 1.0, "missing_messages": 0.0, "price_follows": 0.5 if d == "2026-02-15" else 1.0}
+        write_parquet_atomic(book(k), str(build.file_of("BTCUSDT", d)), {"c03_orderbook": json.dumps(meta)})
+    return root
+
+
+def test_days_below_the_quality_limits_are_left_out(world):
+    assert [d for _, d in build.good_days("TRAIN")] == ["2026-01-05", "2026-01-15", "2026-02-05"]
+
+
+def test_a_left_out_pattern_leaves_no_trace(world, monkeypatch):
+    class Here:                                                                            # no second process: the small settings live in this one
+        def __init__(self, *a, **k): ...
+        def __enter__(self): return self
+        def __exit__(self, *a): ...
+        map = staticmethod(map)
+    monkeypatch.setattr(detector, "ProcessPoolExecutor", Here)
+    data = detector.Training()
+    assert set(np.unique(data.tab["day"])) == {0, 1, 2}
+    full, less = data.table(None), data.table("O2_layer")
+    assert len(np.unique(data.tab["event"])) - 1 == 36 and less[1].sum() < full[1].sum()
+    share = full[2][full[1] == 1].sum() / full[2].sum()
+    assert share == pytest.approx(config.load("orderbook_detector")["data"]["positive_share"], abs=1e-3)
+    n = len(data.seq["x"])
+    x, pools, label = data.stretches("O2_layer")
+    kept = (data.seq["pattern"] != 1).sum()
+    assert n == 72 and kept == 48 and len(pools["events"]) == 7 * kept and pools["events"].max() < len(x) and label.max() == 1
+    detector.cmd_train(None)
+    assert all(detector.ready(detector.folder(*m)) for m in detector.plan())
+
+
+def test_sequence_scores_do_not_look_ahead(world):
+    m = detector.Models().nets[0]
+    z = np.random.default_rng(0).normal(size=(2400, len(features.names()))).astype(np.float32)
+    a = detector.sequence_scores(m, z)
+    z[1001:] = 0
+    b = detector.sequence_scores(m, z)
+    assert np.isfinite(a[121:]).all() and np.isnan(a[:120]).all()
+    np.testing.assert_allclose(a[121:1001], b[121:1001], atol=1e-5)
+
+
+def test_tune_freezes_and_test_is_opened_once(world, monkeypatch, capsys):
+    with pytest.raises(ValueError, match="TEST stays closed"):
+        result.cmd_test(None)
+    assert result.cmd_tune(None) == 0
+    frozen = json.loads((result.folder() / "frozen.json").read_text())
+    assert frozen["chosen"] in frozen["candidates"] and frozen["tune"]["events"] == 24 and not (result.folder() / "scores_test").exists()
+    assert "TEST: still closed" in capsys.readouterr().out
+    with monkeypatch.context() as m, pytest.raises(ValueError, match="other settings"):
+        m.setenv("C03_CFG__ORDERBOOK_DETECTOR__EVALUATION__BUDGET_PER_DAY", "4")
+        result.cmd_test(None)
+    assert result.cmd_test(None) == 0
+    first = (result.folder() / "result_test.json").read_bytes()
+    assert result.cmd_test(None) == 0 and (result.folder() / "result_test.json").read_bytes() == first
+    with pytest.raises(ValueError, match="already opened"):
+        result.cmd_tune(None)
+    result.cmd_pack(None)
+    names = zipfile.ZipFile(world / "orderbook_l2.zip").namelist()
+    assert "models/orderbook/result_test.json" in names and not any(n.endswith(".parquet") or "scores_" in n for n in names)
+

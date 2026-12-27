@@ -1,8 +1,12 @@
-"""Commands: python -m c03 orderbook <plan | days | verify>   (protocol L2)
+"""Commands: python -m c03 orderbook <plan | days | verify | train | tune | test | pack>   (protocol L2)
 
   plan    the chosen days
   days    download the chosen days hour by hour, rebuild the books, keep one row per second, drop the download
   verify  quality of all finished days
+  train   train the order-book detectors on TRAIN days; finished models are kept
+  tune    compare them on TUNE days, choose one and freeze it
+  test    open TEST, once
+  pack    zip the results and the chosen models for the laptop
 
 A stopped run goes on where it was. The downloads are large (30 to 50 GB in all), so `days` only runs on Colab.
 """
@@ -169,8 +173,29 @@ def cmd_days(a):
     return cmd_verify(a)
 
 
+def good(t):
+    """Which rows of a table of facts keep the quality limits."""
+    q = config.load("orderbook")["quality"]
+    return (t.seconds_with_book >= q["scored_seconds"]) & (t.missing_messages <= q["missing_messages"]) & (pd.to_numeric(t["price_follows"]) >= q["price_follows"])
+
+
+def good_days(split):
+    """[(coin, day)] of one split. An error if a day of the plan was never built."""
+    rows = []
+    for symbol in config.load("data")["symbols"]:
+        for days in plan():
+            if split_of(days[0]) != split:
+                continue
+            m = next((m for m in (facts(file_of(symbol, d)) for d in days) if m), None)
+            if m is None:
+                raise FileNotFoundError(f"no order book for {symbol} around {days[0]}: run `orderbook days` on Colab")
+            rows.append(m)
+    t = pd.DataFrame(rows)
+    return list(t.loc[good(t) & (t["split"] == split), ["symbol", "date"]].itertuples(index=False, name=None))
+
+
 def cmd_verify(a):
-    q, rows, empty = config.load("orderbook")["quality"], [], 0
+    rows, empty = [], 0
     for days in plan():
         for symbol in config.load("data")["symbols"]:
             m = next((m for m in (facts(file_of(symbol, d)) for d in days) if m), None)
@@ -179,8 +204,7 @@ def cmd_verify(a):
     if not rows:
         raise FileNotFoundError("no order book days yet: run `orderbook days` on Colab")
     t = pd.DataFrame(rows)
-    follows_ok = pd.to_numeric(t["price_follows"]) >= q["price_follows"]
-    t["ok"] = (t.seconds_with_book >= q["scored_seconds"]) & (t.missing_messages <= q["missing_messages"]) & follows_ok
+    t["ok"] = good(t)
     size = sum(file_of(m["symbol"], m["date"]).stat().st_size for m in rows) / 1e9
     print(t.groupby(["split", "symbol"]).agg(days=("date", "size"), good=("ok", "sum"), first=("date", "min"), last=("date", "max"), lowest_price_follows=("price_follows", "min"),
                                              most_missing=("missing_messages", "max"), lowest_book=("seconds_with_book", "min")).to_string())
@@ -193,7 +217,10 @@ def cmd_verify(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 orderbook", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["plan", "days", "verify"])
+    ap.add_argument("cmd", choices=["plan", "days", "verify", "train", "tune", "test", "pack"])
     a = ap.parse_args(argv)
     c03_logging.setup()
+    if a.cmd in ("train", "tune", "test", "pack"):
+        from c03.orderbook import detector, result
+        return {"train": detector.cmd_train, "tune": result.cmd_tune, "test": result.cmd_test, "pack": result.cmd_pack}[a.cmd](a)
     return {"plan": cmd_plan, "days": cmd_days, "verify": cmd_verify}[a.cmd](a)

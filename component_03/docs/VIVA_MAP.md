@@ -32,6 +32,9 @@
 | How do we know the left-out family really is unseen? | `src/c03/models/unseen.py` `stretches` | `test_a_left_out_family_leaves_no_trace_in_the_stretches` |
 | Which simple statistics look for unusual minutes, and why several time scales? | `src/c03/models/scan.py`, `protocols/M5_scan.md` | `tests/unit/test_scan.py` |
 | How is an order book built from updates only, and how do we know it is right? | `src/c03/orderbook/rebuild.py`, `protocols/L2_orderbook.md` | `test_rebuilt_book_equals_a_simple_one` |
+| What does spoofing look like for the models, and what do they compare it with? | `src/c03/orderbook/plant.py`, `features.py` | `test_every_rule_reacts_to_its_pattern`, `test_features_look_back_only` |
+| How are the order-book detectors trained, and how do we know a left-out pattern is unseen? | `src/c03/orderbook/detector.py` | `test_a_left_out_pattern_leaves_no_trace` |
+| How was the order-book detector chosen, and was its TEST opened only once? | `src/c03/orderbook/result.py`, `protocols/L2_orderbook.md` section 4 | `test_tune_freezes_and_test_is_opened_once` |
 | How were the order-book days chosen? | `src/c03/orderbook/build.py` `plan` | `test_plan_is_fixed_and_covers_all_splits` |
 | How does the work move to another machine without opening TEST? | `src/c03/data/move.py` | `test_the_work_moves_to_another_machine_and_back` |
 | Why a transformer and not only XGBoost? | `protocols/M2_unseen.md`, `xgboost_disturbed` in `unseen.py` | |

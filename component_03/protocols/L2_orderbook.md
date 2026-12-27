@@ -45,5 +45,18 @@ Ranges, fixed on 2026-12-27 before any day was built (`configs/orderbook.yaml`, 
 4. Everything is chosen on TUNE. TEST is opened once.
 5. In the Integrity Score the order book is one more channel that shares the same budget of false alerts. When there is no order book, the score works as before.
 
+## 4. Details, fixed on 2026-12-27 after the days were built and before any planted event was scored
+- **Days:** 180 coin-days were built, 178 keep the quality limits. 2026-04-12 is left out for both coins (missing messages, price follows in 92% and 89% of the seconds). TRAIN 110, TUNE 20, TEST 48 coin-days.
+- **Features** (`src/c03/orderbook/features.py`): 32 numbers per second, all relative to the median of the hour before: depth in six distance groups, largest level, volume added and taken in three groups for both sides, messages, moves of the best price, spread, price move. The first hour of a day only fills this median.
+  Every second is judged once from the side of the bids and once from the side of the asks; the larger score counts.
+- **Simple rules:** largest level; one-sidedness of the depth; volume that came and left again within 60 seconds; and, added here, an emptied side. The fourth rule makes H-O1 and H-O2 harder, because it is made for liquidity pulls.
+  "The best simple rule" is the one rule with the highest recall over all patterns on TUNE. All four are shown for every pattern.
+- **Training:** TRAIN days only, with planted events in four copies of every day at different places. XGBoost with the settings of M1 on the newest second and the last 10 and 60 seconds. The transformer of M2 over 240 seconds, two seconds per step, so it can be trained without a GPU.
+  Its second output and the scan of M5 never see a pattern. Three seeds; the score is their mean. For H-O2 one more model of each kind is trained without each pattern (one seed).
+- **An event is found** when a second between its start and 10 seconds after its end is above the limit. Alerts at most 60 seconds apart are one episode. The limit gives 2 false episodes per coin-day on the untouched days of the same split.
+- **Choice on TUNE:** six fixed combinations (`configs/orderbook_detector.yaml`). The one with the highest mean of the recall for shown patterns and the recall for patterns left out of training is frozen.
+- **TEST** is opened once, after that. It also shows what happens with the limit set on TUNE, as a live service would have to do it.
+- **Limits:** untouched days may hold real spoofing, which then counts as a false alert. Sizes of planted events and the features both use the depth of the hour before, which helps the detectors.
+
 ## Result
-Days not built yet.
+Detectors not trained yet.

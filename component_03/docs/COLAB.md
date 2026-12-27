@@ -19,6 +19,7 @@ into one cell and run it. Every file can be run again after a disconnect; finish
 | `colab/l2_check.py` | download 8 single hours of order books and print size, gaps and detail; nothing is stored | CPU |
 | `colab/l2_trial.py` | one day: is the rebuilt book right, and how long does a day take; nothing is stored | CPU |
 | `colab/l2_build_days.py` | protocol L2: rebuild 90 days of BTC and ETH order books, one row per second, 2 to 3 GB on Drive | CPU |
+| `colab/l2_train_detector.py` | protocol L2: train the order-book detectors, compare them on TUNE and freeze one, make `orderbook_l2.zip`; TEST stays closed | CPU (3 to 5 hours, a guess) or GPU |
 
 The code itself comes from GitHub, so push before running a cell. Data goes to `MyDrive/integritysense_data`.
 The laptop downloads only `bars_1m.zip`, `injected.zip` and `models_m1.zip` and `score_s4.zip`, never `bars_1s`.

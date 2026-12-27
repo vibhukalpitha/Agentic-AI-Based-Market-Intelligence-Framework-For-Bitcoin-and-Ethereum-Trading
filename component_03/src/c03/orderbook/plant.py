@@ -122,10 +122,10 @@ def one(rng, day, pattern, first):
     return {"side": SIDES[side], "size": size, "distance_bp": float(far.mean()), "seconds": seconds, "repeats": done, "end": end}
 
 
-def plant_day(table, symbol, date, patterns=PATTERNS):
-    """(changed seconds, table of events). The same coin and day always give the same events."""
+def plant_day(table, symbol, date, patterns=PATTERNS, copy=0):
+    """(changed seconds, table of events). The same coin, day and copy always give the same events."""
     cfg = config.load("orderbook")
-    rng = np.random.default_rng([cfg["seed"], int(date.replace("-", "")), config.load("data")["symbols"].index(symbol), 71])
+    rng = np.random.default_rng([cfg["seed"], int(date.replace("-", "")), config.load("data")["symbols"].index(symbol), 71, *([copy] if copy else [])])
     day, rows = Day(table), []
     order = [patterns[k % len(patterns)] for k in range(cfg["plant"]["per_day"])]
     for k, first in enumerate(sorted(starts(rng, day, len(order), cfg["plant"]["apart_minutes"] * 60))):

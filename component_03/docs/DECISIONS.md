@@ -55,6 +55,8 @@
 | 2026-12-27 | Order-book detector (protocol L2): 90 days of both coins, own split in time, patterns planted into real books | all days would be over 300 GB; the trial of one day passed its rules. The number of days was picked by Claude and can still be changed by the author |
 | 2026-12-27 | The refresh training may run on Kaggle instead of Colab (`c03 move`) | Colab gives no GPU at the moment and forbids a second account to get around its limits; settings and seeds are the same, the data that goes there ends with CAL and holds no pump of 2020 or later |
 | 2026-12-27 | Tardis order books (first day of every month since 2019, free) are kept as a possible second source for protocol L2 | read in its docs only, no file opened yet; would give about 31 days per coin inside TRAIN and 9 inside DEV of the trade models; research use is allowed, passing the data on is not |
+| 2026-12-27 | Order-book detector: details fixed in protocol L2, section 4, after the days were built (178 of 180 coin-days are good) and before any planted event was scored | the comparison and the choice on TUNE must not depend on results; a fourth simple rule (emptied side) makes the hypotheses harder |
+| 2026-12-27 | The order-book transformer reads two seconds per step | one step per second would take about 13 hours of training on two CPU cores; no GPU can be counted on |
 
 ## Open
 | Question | Needed by |
