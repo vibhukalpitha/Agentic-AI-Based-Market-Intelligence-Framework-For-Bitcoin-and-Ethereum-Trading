@@ -67,6 +67,30 @@ def test_other_settings_keep_test_closed(frozen, monkeypatch):
         cli.main(["score", "test"])
 
 
+def test_the_work_moves_to_another_machine_and_back(small, frozen, refreshed, tmp_path, monkeypatch, capsys):
+    from c03.data import move
+    move.pack(tmp_path / "work.bin")
+    monkeypatch.setenv("C03_DATA_DIR", str(tmp_path / "there"))
+    move.unpack(tmp_path / "work.bin")
+    there = tmp_path / "there"
+    names = [f.relative_to(there).as_posix() for f in there.rglob("*.parquet")]
+    assert not any("v2_holdout" in n or "test_opened" in n for n in names) and {n[-18:-8] for n in names if n.startswith("features/injected")} < {f"2024-01-{d}" for d in ("09", *range(10, 23))}
+    assert pd.read_parquet(there / "features" / "BTCUSDT.parquet").ts_utc.max() == pd.Timestamp("2024-01-24 23:59", tz="UTC")
+    shown = run.folder() / "refresh.json"                                      # the last step is done again there, from the packed files alone
+    shown.unlink()
+    assert cli.main(["models", "refresh"]) == 0 and cli.main(["score", "refresh"]) == 0 and cli.main(["score", "pack"]) == 0
+    again = json.loads(shown.read_text())
+    assert again["candidates"] == refreshed["candidates"] and again["levels"] == refreshed["levels"]
+    move.results(tmp_path / "results.bin")
+    monkeypatch.setenv("C03_DATA_DIR", str(small))
+    before = (run.folder() / "refresh.json").read_text()
+    (run.folder() / "refresh.json").unlink()
+    move.merge(tmp_path / "results.bin")
+    assert json.loads((run.folder() / "refresh.json").read_text())["chosen"] == json.loads(before)["chosen"]
+    with pytest.raises(ValueError, match="not a results file"):
+        move.merge(tmp_path / "work.bin")
+
+
 def test_test_stays_closed_until_the_refresh_is_decided(frozen, refreshed, monkeypatch):
     f = run.folder() / "refresh.json"
     text = f.read_text()

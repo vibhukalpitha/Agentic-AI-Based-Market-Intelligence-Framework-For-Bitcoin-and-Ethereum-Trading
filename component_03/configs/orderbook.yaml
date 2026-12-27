@@ -13,3 +13,12 @@ width: 0.15             # prices further from the first price of the day are lef
 bins_bp: [0.5, 1, 2, 5, 10, 20]              # upper ends of the distance groups around the middle price, in basis points
 largest_within_bp: 10   # where the largest single level is looked for
 quality: {scored_seconds: 0.99, missing_messages: 0.001, price_follows: 0.95, follows_within: 0.0002}
+plant:                  # known patterns, planted into real seconds (protocol L2, section 2); the numbers were fixed before any day was built
+  per_day: 12           # events per coin-day, the three patterns in turn
+  apart_minutes: 30     # shortest time between the starts of two events
+  usual_minutes: 60     # sizes are relative to the median depth of the hour before
+  usual_within_bp: 2    # and to this distance from the middle price
+  genuine_share: 0.1    # the real order on the other side is a tenth of the fake volume, as in the court cases
+  spoof: {size: [1, 8], distance_bp: [0.5, 5], seconds: [3, 60], repeats: [1, 5], pause: [5, 40]}
+  layer: {size: [1, 8], prices: [3, 8], distance_bp: [0.5, 10], seconds: [3, 60], repeats: [1, 5], pause: [5, 40]}
+  pull: {share: [0.5, 0.95], within_bp: [2, 10], seconds: [5, 120], return_seconds: [1, 10]}

@@ -33,6 +33,7 @@
 | Which simple statistics look for unusual minutes, and why several time scales? | `src/c03/models/scan.py`, `protocols/M5_scan.md` | `tests/unit/test_scan.py` |
 | How is an order book built from updates only, and how do we know it is right? | `src/c03/orderbook/rebuild.py`, `protocols/L2_orderbook.md` | `test_rebuilt_book_equals_a_simple_one` |
 | How were the order-book days chosen? | `src/c03/orderbook/build.py` `plan` | `test_plan_is_fixed_and_covers_all_splits` |
+| How does the work move to another machine without opening TEST? | `src/c03/data/move.py` | `test_the_work_moves_to_another_machine_and_back` |
 | Why a transformer and not only XGBoost? | `protocols/M2_unseen.md`, `xgboost_disturbed` in `unseen.py` | |
 
 New rows are added at the end of every stage.

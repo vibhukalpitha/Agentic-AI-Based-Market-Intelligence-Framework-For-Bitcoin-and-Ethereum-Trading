@@ -22,7 +22,20 @@ There are no labelled cases, so known patterns are planted into the real seconds
 | O2 layering | the same volume spread over several prices of one side, cancelled together |
 | O3 liquidity pull | one side is emptied close to the price for a short time and comes back later |
 
-Sizes, distances and times are drawn relative to the same coin's usual book. Their ranges are written here, from TRAIN days and published cases only, **before any detector is trained**. The market does not react to a planted order; this makes them harder to see than real ones that move the price, and is a limit.
+Ranges, fixed on 2026-12-27 before any day was built (`configs/orderbook.yaml`, `plant`). Sizes are relative to the median depth of the same side within 2 basis points in the hour before.
+
+| | O1 spoofing | O2 layering | O3 liquidity pull |
+|---|---|---|---|
+| Size | 1 to 8 times the usual depth | the same, over 3 to 8 prices | 50% to 95% of the volume disappears |
+| Distance from the middle price | 0.5 to 5 basis points | 0.5 to 10 | everything up to 2, 5 or 10 |
+| Time | 3 to 60 s, repeated 1 to 5 times | the same | 5 to 120 s, back within 1 to 10 s |
+
+- The real order on the other side is a tenth of the fake volume. Both US cases described [here](https://media.crai.com/wp-content/uploads/2022/09/06120410/CRA-Finance-Insights-Layered-Orders-September_2022.pdf) have this ratio (40 against 4 lots over up to 8 orders; 20 against 2 lots over 4 prices).
+- No paper that was read gives measured times or distances for crypto spoofing, so these ranges are **design choices**, wide on purpose. Results are also shown by size and by time.
+- 12 events per coin-day, at least 30 minutes apart, none in the first hour. The same day without events measures the false alerts.
+- If the market reaches a planted price, the planted order is traded and the event ends there.
+
+ The market does not react to a planted order. This makes planted events harder to see than real ones that move the price, and it is a limit.
 
 ## 3. Detectors and rules
 1. Simple rules first: largest level against its usual size, one-sidedness of the depth, share of added volume that is cancelled. Then XGBoost and the sequence transformer of M2, and the scan of M5 without any pattern.

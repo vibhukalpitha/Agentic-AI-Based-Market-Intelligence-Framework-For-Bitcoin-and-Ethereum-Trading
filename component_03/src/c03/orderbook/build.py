@@ -33,7 +33,7 @@ class MissingHour(Exception):
 
 
 def settings():
-    return sha256_config({k: v for k, v in config.load("orderbook").items() if k not in ("status", "requests_per_minute", "quality")})
+    return sha256_config({k: v for k, v in config.load("orderbook").items() if k not in ("status", "requests_per_minute", "quality", "plant")})
 
 
 def split_of(date):
