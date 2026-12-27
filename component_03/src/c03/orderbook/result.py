@@ -180,6 +180,8 @@ def cmd_test(a):
         return 0
     if frozen["settings"] != settings():
         raise ValueError("the frozen detector belongs to other settings: TEST stays closed")
+    if not frozen.get("check", {}).get("placebo", {}).get("pass"):
+        raise ValueError("the checks of protocol L2, section 5 are missing or failed (`orderbook check`): TEST stays closed")
     days = Days("TEST")
     score = ranked(frozen, frozen["chosen"])
     found, _ = days.found(score, frozen["limit"])

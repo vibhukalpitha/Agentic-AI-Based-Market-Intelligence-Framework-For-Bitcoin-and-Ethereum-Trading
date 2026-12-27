@@ -1,5 +1,15 @@
-status: proposal        # fixed in protocol R1 (S7)
+status: frozen          # frozen 2026-12-27 with protocol R1, before it ran on any real alert
+indicators: [volatility, volume, price_move]
+book_indicators: [spread, depth]             # only on the order-book days of protocol L2
+usual: {days: 14, min_days: 7, bucket_minutes: 30}
 baseline: {length_minutes_candidates: [10, 15, 30], buffer_minutes: 5}
+smooth_minutes: 5
+peak_after_minutes: 10
 recovery: {tolerance: 0.20, k_minutes: 3, horizon_minutes: 120}
 sensitivity: {tolerance: [0.10, 0.30], k_minutes: [1, 5]}
+controls: {per_event: 5, quiet_minutes: 120}
+placebo: {events: 2000, within: [0.9, 1.1]}
 impact_level_percentiles: {medium: 50, high: 90}
+min_earlier_alerts: 30
+bootstrap: 2000
+seed: 0

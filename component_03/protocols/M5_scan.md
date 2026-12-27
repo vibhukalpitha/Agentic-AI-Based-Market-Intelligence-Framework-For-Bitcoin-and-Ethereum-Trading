@@ -43,4 +43,5 @@ A planted F5 event begins at once, which the change statistic likes; a manipulat
 5. If the rule does not choose the scan, it is reported as tested and not used in the score.
 
 ## Result
-Not run yet.
+**Without the refresh (2026-12-27, DEV):** SEQ4_S is chosen (mean 0.760, SEQ4 0.745). Unseen recall rises from 0.372 to 0.423. **H-N1 passed:** 0.406 against 0.362, [+0.019, +0.069]. F1 and F3 gain, F5 and F6 do not. Table: `results/S4_round3.md`.
+**With the refresh (2026-12-27, DEV): H-N1 failed** (0.575 against 0.550, [-0.025, +0.069]), and the candidates with the scan lose real pumps (0.827 and 0.769 against 1.000). The scan is reported as tested and **not used** in the score. Table: `results/S4_round3_refreshed.md`.

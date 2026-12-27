@@ -39,8 +39,9 @@ class Net(nn.Module):
         """x: squashed z-values. Two log-odds per minute, in the order of JOBS."""
         return self.out(self.encoder(self.inp(x) + self.place, mask=self.past_only))
 
-    def newest(self, x):
-        """The same numbers as forward(x)[:, -1], about three times faster: the last layer only works for the newest minute."""
+    def newest(self, x, state=False):
+        """The same numbers as forward(x)[:, -1], about three times faster: the last layer only works for the newest minute.
+        state: the inner state of that minute instead of the two numbers."""
         x = self.inp(x) + self.place
         for k, layer in enumerate(self.encoder.layers):
             attention, h, last = layer.self_attn, layer.norm1(x), k == len(self.encoder.layers) - 1
@@ -51,7 +52,7 @@ class Net(nn.Module):
             mixed = nn.functional.scaled_dot_product_attention(heads(q), heads(keys), heads(values), is_causal=not last)
             x = (x[:, -1:] if last else x) + attention.out_proj(mixed.transpose(1, 2).flatten(2))
             x = x + layer.linear2(nn.functional.gelu(layer.linear1(layer.norm2(x))))
-        return self.out(x)[:, 0]
+        return self.out[0](x)[:, 0] if state else self.out(x)[:, 0]
 
 
 class SequenceTransformer(Detector):
@@ -109,6 +110,10 @@ class SequenceTransformer(Detector):
     def both(self, x):
         """[windows, 2] log-odds of the newest minute, in the order of JOBS."""
         return torch_tools.predict(self.net, x, lambda net, b: net.newest(b), cpu_batch=64).reshape(-1, len(JOBS))
+
+    def state(self, x):
+        """[windows, width] inner state of the newest minute: what the transformer has made of the whole stretch."""
+        return torch_tools.predict(self.net, x, lambda net, b: net.newest(b, state=True), cpu_batch=64)
 
     def job(self, name):
         """The model seen as a detector with one score."""

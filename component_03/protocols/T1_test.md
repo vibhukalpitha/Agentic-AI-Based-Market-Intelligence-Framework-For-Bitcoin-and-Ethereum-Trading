@@ -1,0 +1,56 @@
+# Protocol T1: opening TEST, once, with the refreshed score
+Written: 2026-12-27, after the DEV and CAL result of protocol M4 (refresh adopted, SEQ4AG) and before any model of a TEST month was trained or any TEST minute was scored.
+It completes `S4_score.md`, sections 6 and 8, for a score whose models change every month, and adds one family that nobody was shown. Settings: `configs/fake_breakout.yaml`; everything else stays frozen.
+
+## 1. Models of the TEST months (1 October 2025 to 30 November 2026)
+- The same procedure as in M4, continued: on the first day of each month the models learn from the 30 days before it and from TRAIN. **No minute of a month is ever scored by a model that has seen it or a later one.**
+  The recent days carry no labels and no planted events. The events planted into TEST days are never used in training.
+- Only the detectors inside the chosen score are trained. For H-S8 the transformer and XGBoost are also trained without each family. The transformers without one family go on through the CAL months, which M4 did not need.
+- Fusion, ALERT and WATCH level: as frozen in `refresh.json`. Ranks: per month, as in M4.
+- The score without refresh (`frozen.json`, SEQ4_S) is scored beside it with its own frozen settings.
+
+## 2. F8, fake breakout: only a test, never in training
+Decided by the author on 2026-12-26: known patterns are spoofing and liquidity manipulation (order books, protocol L2); the fake breakout is used to test an unseen kind.
+
+**What it is.** Somebody pushes the price just beyond the high or low of the last hour, so that others follow and stop orders are reached, and then trades the other way while the price falls back.
+- The closest legal description is "momentum ignition": orders "likely to start or exacerbate a trend and to encourage other participants to accelerate or extend the trend in order to create an opportunity to close out or open a position at a favourable price"
+  ([Commission Delegated Regulation (EU) 2016/522](https://www.legislation.gov.uk/eur/2016/522/data.htm?view=plain), Annex II).
+- Prices move unusually fast when they reach levels where stop-loss orders collect ([Osler, Federal Reserve Bank of New York, Staff Report 150](https://www.newyorkfed.org/research/staff_reports/sr150.html)).
+
+**How it is planted** (`synth/injectors.py`, same code path as F1 to F6, versions A and B). All numbers are DESIGN CHOICES; no published measurement of their size was found.
+
+| Part | Minutes | Added trades | Price |
+|---|---|---|---|
+| push | 3, 5 or 10 | rising to the peak, 90% on the side of the push | from the real price to the high (low) of the last 60 minutes and a bit beyond |
+| hold | 1, 2 or 3 | half the peak, both sides | stays beyond the level |
+| back | 3, 5 or 10 | falling from the peak, 90% on the other side | returns to the real price |
+
+- Beyond the level: 2, 4 or 6 times the usual one-minute move (weak, medium, strong). Volume at the peak: robust z of 1, 2 or 3, as for wash trading.
+- Place: the minute of its time slot at which the price is nearest to the high or low of the last hour. A manipulator would choose such a moment; it also keeps the push small.
+- 20 symbol-days of TEST that carry no other planted event, 8 events each: 160 events per version.
+- **Limit:** F8 shares parts with families the models were shown (one-sided volume of F4, rise and fall of F1). It is a new combination, not something without any relation. This is said beside the result.
+  Therefore the recall of F8 is also given for the models trained without F1 and without F4.
+
+## 3. Hypotheses (all at 2 false episodes per symbol-day on the untouched TEST minutes)
+| ID | Statement | Pass |
+|---|---|---|
+| H-S1, H-S2, H-S3 | as in S4 | as in S4 |
+| H-S6, H-S7 | as in S4, with the fixed level chosen on CAL | as in S4 |
+| H-S8 | each of F1 to F6 scored by models that never saw it | above the best simple rule in at least 4 of 6 |
+| H-S9 | F8, which no model was ever shown: the fused score finds more than the best simple rule on F8 | lower end of the 95% interval of the difference over days > 0, version A |
+| H-S10 | the monthly refresh still helps after DEV: refreshed against the score without refresh, all events of version A | lower end of the 95% interval > 0 |
+
+- The simple rules are only comparisons and are not part of the score.
+- "Best simple rule" is chosen on TEST itself, for each comparison, which favours the rules.
+- Everything is reported, also what fails. Nothing is changed after opening: no second candidate, no other level, no removed family.
+- Protocol M6 (few confirmed examples) is not part of this opening. If it passes on DEV, its own comparison looks at the TEST events a second time; it is then reported separately and cannot change the numbers here.
+- On DEV H-G1 and H-S4 passed, H-G2 and H-N1 failed. They are not tested again.
+
+## 4. Order of work
+1. Build the F8 days (Colab, CPU). Nothing is scored.
+2. `models test_months` (GPU).
+3. `score test`: features of the planted TEST days are built only now; result to `result_test.json`. The first start is noted in `test_started.json`. A stopped run goes on with the same settings; other settings are refused.
+4. Released model version for the live service: the models of 1 December 2026, trained in the same run, with the frozen fusion and levels. Its days are after TEST, so it has no recall number of its own.
+
+## Result
+Not run yet.

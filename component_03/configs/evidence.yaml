@@ -1,0 +1,16 @@
+status: frozen          # frozen 2026-12-27 with protocol E1, before any result
+explain: {background: 64, events: 400}       # normal stretches per explanation; planted events that are explained at most
+checks:
+  rare_p: 0.001
+  lasting: {minutes: 3, of: 5}               # WATCH or ALERT in 3 of the last 5 minutes
+  agree_detectors: 2
+  agree_share: 0.01                          # a detector counts when at most 1 in 100 normal minutes is as unusual for it
+  clean_minutes: 15                          # no missing or doubled trades and no empty minute
+similar:
+  plain_minutes: 30
+  gap_minutes: 60                            # a neighbour ends at least an hour before the asked stretch begins
+  apart_minutes: 1440                        # neighbours are at least a day apart
+  every_minutes: 15                          # stretches of the past that are kept
+  k: 5
+  followed_minutes: 60                       # what happened in the hour after
+  normal_stretches: 20000                    # normal TRAIN stretches in the library of the test

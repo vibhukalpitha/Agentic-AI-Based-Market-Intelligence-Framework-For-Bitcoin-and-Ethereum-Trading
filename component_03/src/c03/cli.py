@@ -29,6 +29,11 @@ def cmd_pack_1m(a):
     return 0
 
 
+def cmd_serve(a):
+    from c03.api.app import serve
+    return serve(a.host, a.port, a.live)
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     paths.load_env_file()
@@ -54,6 +59,18 @@ def main(argv=None):
         if argv[:1] == ["orderbook"]:
             from c03.orderbook import build
             return build.main(argv[1:])
+        if argv[:1] == ["impact"]:
+            from c03.impact import run
+            return run.main(argv[1:])
+        if argv[:1] == ["evidence"]:
+            from c03.engine import evidence
+            return evidence.main(argv[1:])
+        if argv[:1] == ["publish"]:
+            from c03.engine import publish
+            return publish.main(argv[1:])
+        if argv[:1] in (["versions"], ["retrain"]):
+            from c03.engine import retrain
+            return retrain.main(argv)
         ap = argparse.ArgumentParser(prog="c03", description="C03 IntegritySense")
         sub = ap.add_subparsers(dest="cmd", required=True)
         sub.add_parser("info", help="show configs and folders").set_defaults(fn=cmd_info)
@@ -65,6 +82,16 @@ def main(argv=None):
         sub.add_parser("score", help="fused score and Integrity Score (protocol S4): dev, test, report, pack")
         sub.add_parser("move", help="take the scoring work to another machine and back: pack, unpack, results, merge")
         sub.add_parser("orderbook", help="rebuilt order books, one row per second (protocol L2): plan, days, verify, train, tune, test, pack")
+        sub.add_parser("impact", help="impact of alerts and time back to usual (protocol R1): dev, test, report")
+        sub.add_parser("evidence", help="explanation, evidence level and similar moments (protocol E1): dev, test, report")
+        sub.add_parser("publish", help="fill the database from the scored history")
+        sub.add_parser("retrain", help="new model version for a month, checked against the live one before it is released (protocol M7)")
+        sub.add_parser("versions", help="model versions: list, activate, rollback")
+        p = sub.add_parser("serve", help="API and WebSocket of contract v1.0")
+        p.add_argument("--host", default="127.0.0.1")
+        p.add_argument("--port", type=int, default=config.load("api")["port"])
+        p.add_argument("--live", action="store_true", help="also score live trades of Binance, minute by minute")
+        p.set_defaults(fn=cmd_serve)
         p = sub.add_parser("pack-1m", help="zip bars_1m for the one laptop download")
         p.add_argument("--store")
         p.add_argument("--out")

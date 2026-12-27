@@ -1,0 +1,201 @@
+{
+ "/api/c03/health": {
+  "get": {
+   "parameters": [],
+   "body": false
+  }
+ },
+ "/api/c03/status": {
+  "get": {
+   "parameters": [
+    [
+     "at",
+     false
+    ],
+    [
+     "symbol",
+     true
+    ]
+   ],
+   "body": false
+  }
+ },
+ "/api/c03/bars": {
+  "get": {
+   "parameters": [
+    [
+     "end",
+     true
+    ],
+    [
+     "start",
+     true
+    ],
+    [
+     "symbol",
+     true
+    ]
+   ],
+   "body": false
+  }
+ },
+ "/api/c03/windows": {
+  "get": {
+   "parameters": [
+    [
+     "end",
+     true
+    ],
+    [
+     "start",
+     true
+    ],
+    [
+     "symbol",
+     true
+    ]
+   ],
+   "body": false
+  }
+ },
+ "/api/c03/alerts": {
+  "get": {
+   "parameters": [
+    [
+     "end",
+     true
+    ],
+    [
+     "start",
+     true
+    ],
+    [
+     "symbol",
+     false
+    ]
+   ],
+   "body": false
+  }
+ },
+ "/api/c03/day": {
+  "get": {
+   "parameters": [
+    [
+     "date",
+     true
+    ],
+    [
+     "symbol",
+     true
+    ]
+   ],
+   "body": false
+  }
+ },
+ "/api/c03/reliability": {
+  "get": {
+   "parameters": [
+    [
+     "at",
+     true
+    ],
+    [
+     "symbol",
+     true
+    ]
+   ],
+   "body": false
+  }
+ },
+ "/api/c03/explain": {
+  "get": {
+   "parameters": [
+    [
+     "at",
+     true
+    ],
+    [
+     "symbol",
+     true
+    ]
+   ],
+   "body": false
+  }
+ },
+ "/api/c03/similar": {
+  "get": {
+   "parameters": [
+    [
+     "at",
+     true
+    ],
+    [
+     "k",
+     false
+    ],
+    [
+     "symbol",
+     true
+    ]
+   ],
+   "body": false
+  }
+ },
+ "/api/c03/model-info": {
+  "get": {
+   "parameters": [],
+   "body": false
+  }
+ },
+ "/api/c03/impact": {
+  "get": {
+   "parameters": [
+    [
+     "alert_id",
+     true
+    ]
+   ],
+   "body": false
+  }
+ },
+ "/api/c03/impact/summary": {
+  "get": {
+   "parameters": [
+    [
+     "symbol",
+     true
+    ]
+   ],
+   "body": false
+  }
+ },
+ "/api/c03/confirm": {
+  "post": {
+   "parameters": [],
+   "body": true
+  }
+ },
+ "/api/c03/replay/start": {
+  "post": {
+   "parameters": [],
+   "body": true
+  }
+ },
+ "/api/c03/replay/stop": {
+  "post": {
+   "parameters": [],
+   "body": true
+  }
+ },
+ "/api/c03/replay/status": {
+  "get": {
+   "parameters": [
+    [
+     "replay_id",
+     true
+    ]
+   ],
+   "body": false
+  }
+ }
+}

@@ -185,3 +185,25 @@ def test_extra_days_are_new_train_days_and_keep_the_plan(full_plan):
     assert counts.max() - counts.min() <= 1
     pd.testing.assert_frame_equal(extra, plan.build_extension())
     assert plan.settings_hash() != plan.settings_hash(True)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_fake_breakout_breaks_the_last_hour_and_comes_back(trades, seed):
+    normal = barstore.compute_bars(trades, DATE, "BTCUSDT")[0]
+    _, e, m = run(trades, "F8_fake_breakout", seed=seed, version="AB"[seed % 2])
+    hour, inside = slice(e.start_minute - 60, e.start_minute - 1), m.loc[e.start_minute:e.end_minute - 1]
+    beyond = 6 * injectors.Day(trades, DATE, "BTCUSDT").sigma
+    past_high, past_low = np.log(inside.high.max() / normal.high[hour].max()), np.log(normal.low[hour].min() / inside.low.min())
+    assert 0.7 * beyond < max(past_high, past_low) < 3 * beyond                                 # the real price also moves meanwhile
+    assert abs(np.log(m.close[e.end_minute] / normal.close[e.end_minute])) < 1e-4                    # back at the real price
+    half = len(inside) // 3
+    assert np.sign(inside.signed_volume.head(half).sum()) == -np.sign(inside.signed_volume.tail(half).sum()) == (1 if past_high > past_low else -1)
+
+
+def test_fake_breakout_days_are_new_test_days_and_never_training(full_plan):
+    p, cfg = plan.build_fake_breakout(), config.load("fake_breakout")
+    s = config.load("splits")["splits"]["TEST"]
+    assert set(p.split) == {"TEST"} and set(p.family) == {plan.FAKE_BREAKOUT} and p.date.nunique() == cfg["days"] and p.date.between(s["start"], s["end"]).all()
+    assert not set(p.date) & (set(full_plan.date) | set(plan.build_extension().date)) and len(p) == 2 * 8 * cfg["days"]
+    assert plan.FAKE_BREAKOUT not in config.load("synth")["families"]
+    assert len({plan.settings_hash(k) for k in (False, True, "fake_breakout")}) == 3

@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: python -m pip install -e ".[dev,models,orderbook]"
+      - run: python -m pip install -e ".[dev,models,orderbook,api]"
       - if: runner.os == 'Linux'
         run: make test
       - if: runner.os == 'Windows'

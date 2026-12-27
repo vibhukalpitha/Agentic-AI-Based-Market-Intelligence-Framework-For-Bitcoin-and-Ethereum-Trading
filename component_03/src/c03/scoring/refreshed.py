@@ -18,11 +18,13 @@ NAMES = ("autoencoder", "xgboost", "sequence_known", "sequence_unknown", "comove
 class Month(run.Detectors):
     """The detectors of one month, with their ranks among the normal minutes they were refreshed with."""
 
-    def __init__(self, month, dev, store):
+    def __init__(self, month, dev, store, names=NAMES):
         self.month, self.W, self.store, self.dev = month, dev.det.W, store, dev
-        self.models = {n: self.stored(n, refresh.seeds(n)) for n in refresh.MAIN if n != "sequence_transformer"}
-        self.models |= self.sequence(refresh.seeds("sequence_transformer"))
-        self.models["scan"] = [scan.load(month)]
+        self.models = {n: self.stored(n, refresh.seeds(n)) for n in refresh.MAIN if n in names}
+        if any(n in names for n in run.LONG):
+            self.models |= self.sequence(refresh.seeds("sequence_transformer"))
+        if "scan" in names:
+            self.models["scan"] = [scan.load(month)]
         rng, self.recent = np.random.default_rng([int(month.replace("-", "")), 43]), refresh.Recent(month)
         self.new = self.recent.ends(config.load("unseen")["sequence_transformer"]["minutes"])
         self.old = np.sort(rng.choice(dev.ref, min(len(self.new), len(dev.ref)), replace=False))
@@ -99,7 +101,7 @@ class RefreshedDev(run.Dev):
 
 
 def cmd_refresh(a):
-    if (run.folder() / "result_test.json").exists():
+    if run.is_opened():
         raise ValueError("TEST was already opened: the frozen score cannot be changed any more")
     static, cfg, s = read_json(run.folder(), "frozen.json"), config.load("refresh"), config.load("splits")["splits"]
     if static["settings"] != run.settings():
@@ -180,5 +182,5 @@ def markdown(r):
     lines += [f"| {n} | {v['A']['recall']:.3f} [{v['A']['ci95'][0]:.3f}, {v['A']['ci95'][1]:.3f}] | {v['B']['recall']:.3f} | {v['pumps']:.3f} | " + " | ".join(f"{v['A']['by_family'][f]:.2f}" for f in families) + " |" for n, v in r["detectors"].items()]
     l, a = r["levels"], r["dev_alert_recall"]
     lines += ["", f"Levels on CAL: ALERT p <= {l['alert']}, WATCH p <= {l['watch']}, {'adaptive' if l['adaptive'] else 'fixed'}; ALERT episodes per symbol-day {l['CAL_adaptive' if l['adaptive'] else 'CAL_fixed']['episodes_per_day']:.2f}.",
-              f"DEV events that reach ALERT: {a['A']['ALERT']:.3f} (A), {a['B']['ALERT']:.3f} (B); WATCH or ALERT: {a['A']['WATCH or ALERT']:.3f}, {a['B']['WATCH or ALERT']:.3f}.", "", "TEST has not been opened."]
+              f"DEV events that reach ALERT: {a['A']['ALERT']:.3f} (A), {a['B']['ALERT']:.3f} (B); WATCH or ALERT: {a['A']['WATCH or ALERT']:.3f}, {a['B']['WATCH or ALERT']:.3f}."]
     return "\n".join(lines) + "\n"

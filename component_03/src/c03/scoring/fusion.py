@@ -2,6 +2,13 @@
 import numpy as np
 import pandas as pd
 
+LONG = {"sequence_known": "known", "sequence_unknown": "unknown"}      # the two outputs of the sequence transformer (protocol M2)
+
+
+def detectors_of(channels):
+    """Names of the saved detectors behind the inputs of a fusion."""
+    return sorted({"sequence_transformer" if n in LONG else n for c in channels for n in c})
+
 
 class TailRank:
     """r = -log10(share of normal minutes with a score at least as high), after Kriegel et al. 2011.

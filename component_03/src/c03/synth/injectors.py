@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from c03.common import config
+from c03.synth.plan import FAKE_BREAKOUT, longest
 from c03.synth.pump_model import resample
 
 MS = 1_000              # all times inside this module are microseconds after midnight
@@ -47,6 +48,13 @@ class Day:
 
     def price_at(self, t):
         return self.price[np.maximum(np.searchsorted(self.t, t, side="right") - 1, 0)]
+
+
+    def last_levels(self, minutes):
+        """Highest and lowest price of the `minutes` before the start of every minute."""
+        rows = [(self.price[a:b].max(), self.price[a:b].min()) if b > a else (np.nan, np.nan) for a, b in zip(self.edges, self.edges[1:])]
+        high, low = pd.DataFrame(rows).rolling(minutes, min_periods=1).agg({0: "max", 1: "min"}).shift(1).to_numpy().T
+        return high, low
 
 
 def _log_stats(x):
@@ -193,7 +201,21 @@ def _drift(day, ev, s, cfg, rng):
     return t, q, b, [(0, 0), (d, end)], d
 
 
-FAMILIES = {"F1_pump_dump": _pump, "F2_wash": _wash, "F3_rush_burst": _burst, "F4_sweep": _sweep, "F5_contextual": _contextual, "F6_drift": _drift}
+def _fake_breakout(day, ev, s, cfg, rng):
+    """Push the price just beyond the high or low of the last hour, stay there a moment, then trade back (protocol T1)."""
+    push, hold, back = (int(rng.choice(s["minutes"][part])) for part in ("push", "hold", "back"))
+    d, high, low = push + hold + back, *(level[ev.start] for level in day.last_levels(s["level_minutes"]))
+    now, peak = day.price_at(ev.start * MIN), day.price_at((ev.start + push) * MIN)      # the level is broken whatever the real price does in between
+    up = high / now <= now / low
+    top = np.log((high if up else low) / peak) + (1 if up else -1) * s["beyond_z"][ev.level] * day.sigma
+    v = _target(day.v_med, day.v_mad, s["volume_z"][ev.level], cfg["max_multiple"]) - np.exp(day.v_med)
+    w = np.r_[np.arange(1, push + 1) / push, np.full(hold, 0.5), np.arange(back, 0, -1) / back]
+    side = s["one_sided"] if up else 1 - s["one_sided"]
+    t, q, b = _ramp(day, ev, ev.start + np.arange(d), w, v / np.exp(day.v_med - day.n_med), v, np.r_[np.full(push, side), np.full(hold, 0.5), np.full(back, 1 - side)], rng)
+    return t, q, b, [(0, 0), (push, top), (push + hold, top), (d, 0)], d
+
+
+FAMILIES = {"F1_pump_dump": _pump, "F2_wash": _wash, "F3_rush_burst": _burst, "F4_sweep": _sweep, "F5_contextual": _contextual, "F6_drift": _drift, FAKE_BREAKOUT: _fake_breakout}
 
 
 def infer_lot(qty):
@@ -217,15 +239,30 @@ def _quiet_start(day, row, spec, cfg):
     return int(starts[np.argmin(c[starts + d] - c[starts])])
 
 
+def _start_near_level(day, row, spec, cfg):
+    """F8 begins where the price is nearest to the high or low of the last hour, inside its own slot."""
+    slot = (1440 - cfg["first_minute"]) // cfg["events_per_day"]
+    lo = cfg["first_minute"] + (row.start_minute - cfg["first_minute"]) // slot * slot
+    starts = np.arange(lo, lo + slot - cfg["min_gap_minutes"] - longest(row.family, spec))
+    high, low = day.last_levels(spec["level_minutes"])
+    now = day.price_at(starts * MIN)
+    far = np.minimum(np.abs(high[starts] / now - 1), np.abs(now / low[starts] - 1))
+    return int(starts[np.nanargmin(far)])
+
+
+START = {"F5_contextual": _quiet_start, FAKE_BREAKOUT: _start_near_level}         # families that choose their own place
+
+
 def inject(trades, date, symbol, plan, pump_model=None):
     """All planned events of one day and one version. Returns (trades with events, event table)."""
     cfg, day = config.load("synth"), Day(trades, date, symbol)
     tick = cfg["tick"] if symbol in cfg["lot"] else 1e-8           # altcoins are priced in BTC
     shift = np.zeros(len(day.t))
     new, table = [], []
+    families = {**cfg["families"], FAKE_BREAKOUT: config.load("fake_breakout")["family"]}
     for row in plan.itertuples():
-        spec, rng = cfg["families"][row.family], np.random.default_rng(row.seed)
-        start = _quiet_start(day, row, spec, cfg) if row.family == "F5_contextual" else row.start_minute
+        spec, rng = families[row.family], np.random.default_rng(row.seed)
+        start = START[row.family](day, row, spec, cfg) if row.family in START else row.start_minute
         ev = Event(row, start, pump_model)
         lot = cfg["lot"].get(symbol) or infer_lot(day.qty)
         t, q, buy, path, minutes, *own = FAMILIES[row.family](day, ev, spec, cfg, rng)

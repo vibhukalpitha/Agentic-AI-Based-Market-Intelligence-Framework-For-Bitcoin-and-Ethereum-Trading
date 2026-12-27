@@ -3,7 +3,7 @@
   calibrate  measure the real pumps of the calibration period and save them as templates for F1
   plan     show how many events each split gets
   days     download the chosen days, add events (versions A and B), rebuild their minutes
-           (--extra: the additional TRAIN days of repair round 1 of protocol M1)
+           (--extra: the additional TRAIN days of repair round 1 of protocol M1; --fake-breakout: the F8 days of protocol T1, only for TEST)
   pumps    download the real pump events before 2020 with 7 days of history, build their minutes
   controls inject F1 into the same coins one day before each real pump (hypothesis H-SR1c)
   realism  protocol S-R1, writes realism_S-R1.json
@@ -91,8 +91,9 @@ def cmd_plan(a):
 
 
 def cmd_days(a):
-    root, stamp = paths.injected_dir(a.extra), plan.settings_hash(a.extra)
-    events = plan.build_extension() if a.extra else plan.build_plan()
+    kind = "fake_breakout" if a.fake_breakout else a.extra
+    root, stamp = paths.injected_dir(kind), plan.settings_hash(kind)
+    events = {False: plan.build_plan, True: plan.build_extension, "fake_breakout": plan.build_fake_breakout}[kind]()
     versions = list(events["version"].unique())
     keys = [k for k in events[["symbol", "date"]].drop_duplicates().itertuples(index=False, name=None)
             if not all(_is_current(f, stamp) for v in versions for f in _files(root, v, *k))]
@@ -255,6 +256,7 @@ def main(argv=None):
     ap.add_argument("--raw-dir", help="local folder for temporary downloads (use /content on Colab)")
     ap.add_argument("--allow-download", action="store_true")
     ap.add_argument("--extra", action="store_true", help="days: build the extra TRAIN days of configs/extension.yaml")
+    ap.add_argument("--fake-breakout", action="store_true", help="days: build the F8 days of configs/fake_breakout.yaml")
     ap.add_argument("--limit", type=int, help="only the first N items, for a quick trial")
     a = ap.parse_args(argv)
     c03_logging.setup()

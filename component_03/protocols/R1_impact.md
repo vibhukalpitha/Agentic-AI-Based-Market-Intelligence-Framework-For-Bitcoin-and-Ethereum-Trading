@@ -1,0 +1,36 @@
+# Protocol R1: how strongly does the market move around an alert, and how long until it is back to usual? (contribution 2)
+Written: 2026-12-27, before the code ran on any real alert. TEST is closed.
+
+## Method (`src/c03/impact/`, `configs/impact.yaml`)
+1. **Event:** one ALERT episode of the frozen score. Episodes at most 5 minutes apart are one, as in S4.
+2. **Indicators per minute:** volatility (root of the summed squared one-second moves), volume, size of the price move. Spread and depth within 10 basis points only on the order-book days of protocol L2.
+3. **Usual for this hour:** every half hour of the day has a factor, the middle value of its last 14 days (daily patterns: Andersen and Bollerslev 1997). Only earlier days are used.
+4. **Baseline:** mean of the minutes before the event without its last 5 (estimation window before the event: MacKinlay 1997), divided by the factor of the hour. Length 10, 15 or 30 minutes: the length whose pseudo-events on DEV are closest to 1 is taken.
+5. **Ratio** = mean of the last 5 minutes / (baseline x factor). 1 = usual. For depth the ratio is turned around, so more than 1 always means disturbed.
+   **Level** = mean of the ratio from the start to the end of the event; **peak** = its largest value up to 10 minutes after the end.
+6. **Recovery:** first minute after the last ALERT minute from which the market is calm: the mean of the next 5 minutes is at most 1.2 times the usual, and this also holds for the 2 minutes that follow.
+   It is known only 7 minutes later; with means of the past minutes instead, a planted recovery came out about 4 minutes late. The market has recovered when volatility, volume and price move all have.
+   Not seen within 120 minutes, a new alert or missing data: **censored**, never "recovered". Kaplan-Meier curves use these cases correctly.
+7. **Controls:** for every alert up to 5 quiet moments of the same coin with the same length, same half hour of the day, weekday or weekend, same third of baseline volatility, no ALERT within 2 hours.
+8. **Impact level** of an alert: place of its mean log peak among the **earlier** alerts of the coin; low below 50%, medium up to 90%, high above. No level before 30 earlier alerts.
+
+Differences to the plan of the master report, both design choices: the report asks for the indicator inside plus and minus 20% for 3 minutes. One minute of volume jumps by far more than 20% on quiet days, so means of 5 minutes are used, and only the disturbed side counts.
+
+Tried before this text was final, without any alert: random moments of 60 real coin-days of 2022 and 2023 (TRAIN), only to see that the numbers behave. Their middle level was 0.90 to 0.98, a little below 1 because one busy minute lifts a mean more than quiet minutes lower it; about 95% were "recovered", after 1 to 3 minutes. So a few minutes of recovery time are noise, and alerts must be read beside their controls.
+
+## Checks and hypotheses
+Sensitivity: tolerance 10% and 30%, 1 and 5 minutes. DEV fixes the baseline length; CAL is looked at for errors only; the hypotheses are decided on TEST, after the score was opened there.
+
+| ID | Statement | Pass |
+|---|---|---|
+| V5 | pseudo-events at random quiet moments show no impact | median level of every indicator between 0.9 and 1.1, with its 95% interval over days |
+| V5b | a known recovery time that was planted into made-up minutes comes back | median error at most 3 minutes |
+| H-R1 | alerts have a larger impact than their controls | mean difference of the log peak above 0 for each of the three indicators, 95% interval over days |
+| H-R2 | more evidence, larger impact | rank correlation of evidence level (S5) and impact above 0, 95% interval over days |
+| H-R3 | leaving out censored cases makes recovery look too fast | Kaplan-Meier median minus the median of the uncensored cases above 0, 95% interval over days |
+| H-R4 | price-based indicators recover before spread and depth | only described, few days |
+
+**Limits:** the score reacts to volume and price itself, so part of H-R1 is there by construction; the size and the time back to usual are the results, not the fact that alerts are loud. An association is no cause. Volume may contain wash trades.
+
+## Result
+Not run yet: needs the frozen score.

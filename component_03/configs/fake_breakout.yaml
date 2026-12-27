@@ -1,0 +1,12 @@
+status: frozen          # frozen 2026-12-27 with protocol T1, before TEST was opened; F8 is never used in training
+seed: 20261227
+versions: [A, B]
+split: TEST
+days: 20                # symbol-days, BTC and ETH in turn, no day of synth.yaml used again
+family:
+  anchor: assumption    # closest legal description: momentum ignition, Regulation (EU) 2016/522, Annex II
+  level_minutes: 60     # the high or low of the last hour is the level that is broken
+  minutes: {push: [3, 5, 10], hold: [1, 2, 3], back: [3, 5, 10]}
+  beyond_z: {weak: 2.0, medium: 4.0, strong: 6.0}      # how far beyond the level, in std of 1-minute returns
+  volume_z: {weak: 1.0, medium: 2.0, strong: 3.0}      # volume of the peak minute, as for F2
+  one_sided: 0.9        # share of the added fills on the side of the push, and on the other side on the way back

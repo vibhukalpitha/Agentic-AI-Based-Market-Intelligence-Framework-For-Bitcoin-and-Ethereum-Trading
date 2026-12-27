@@ -10,14 +10,7 @@ pytest.importorskip("torch")
 pytest.importorskip("xgboost")
 
 from c03 import cli
-from c03.scoring import run
-
-
-@pytest.fixture
-def frozen(small):
-    if not (run.folder() / "frozen.json").exists():
-        assert cli.main(["models", "train"]) == 0 and cli.main(["models", "unseen"]) == 0 and cli.main(["models", "relations"]) == 0 and cli.main(["models", "scan"]) == 0 and cli.main(["score", "dev"]) == 0
-    return json.loads((run.folder() / "frozen.json").read_text())
+from c03.scoring import opened, run
 
 
 def test_dev_freezes_one_candidate_and_leaves_test_closed(small, frozen):
@@ -91,28 +84,92 @@ def test_the_work_moves_to_another_machine_and_back(small, frozen, refreshed, tm
         move.merge(tmp_path / "work.bin")
 
 
-def test_test_stays_closed_until_the_refresh_is_decided(frozen, refreshed, monkeypatch):
-    f = run.folder() / "refresh.json"
-    text = f.read_text()
-    for content in (None, json.dumps({**refreshed, "adopted": True})):
-        f.unlink() if content is None else f.write_text(content)
-        with pytest.raises(ValueError, match="TEST stays closed"):
-            cli.main(["score", "test"])
-    f.write_text(text)
+def decide(refreshed, adopted):
+    (run.folder() / "refresh.json").write_text(json.dumps({**refreshed, "adopted": adopted}))
 
 
-def test_test_is_opened_once(small, frozen, refreshed, monkeypatch, capsys):
-    (run.folder() / "refresh.json").write_text(json.dumps({**refreshed, "adopted": False}))
+def close_again():
+    """Only for these tests: forget that TEST was opened."""
+    for name in ("result_test.json", "test_started.json", "month_ranks.json"):
+        (run.folder() / name).unlink(missing_ok=True)
+
+
+def test_test_stays_closed_until_everything_is_ready(small, frozen, refreshed, capsys):
+    from c03.common import paths
+    (run.folder() / "refresh.json").unlink()
+    with pytest.raises(ValueError, match="TEST stays closed"):
+        cli.main(["score", "test"])
+    decide(refreshed, True)
+    with pytest.raises(ValueError, match="models of the TEST months are missing"):
+        cli.main(["score", "test"])
+    place = paths.injected_dir("fake_breakout")
+    place.rename(small / "away")
+    assert cli.main(["score", "test"]) == 1 and "synth days --fake-breakout" in capsys.readouterr().err
+    (small / "away").rename(place)
+    assert not run.is_opened() and not (small / "features" / "test_opened").exists()
+
+
+def test_test_without_refresh_is_opened_once(small, frozen, refreshed, monkeypatch, capsys):
+    decide(refreshed, False)
     assert cli.main(["score", "test"]) == 0
     r = json.loads((run.folder() / "result_test.json").read_text())
-    assert r["events"] == {"A": 8, "B": 8} and set(r["detectors"]) == {"fused", *run.SINGLE, *run.RULES}
-    assert {"H-S1", "H-S2", "H-S3", "H-S6", "H-S7", "H-S8"} <= set(r) and len(r["burden"]["months"]) == 2
-    monkeypatch.setattr(run, "injected_test_days", lambda d: pytest.fail("TEST was opened a second time"))
+    assert r["events"] == {"A": 8, "B": 8, "F8 A": 8, "F8 B": 8} and set(r["detectors"]) == {"fused", *run.SINGLE, *run.RULES}
+    assert {"H-S1", "H-S2", "H-S3", "H-S6", "H-S7", "H-S8", "H-S9"} <= set(r) and "H-S10" not in r and len(r["burden"]["months"]) == 2
+    monkeypatch.setattr(opened, "planted_days", lambda name: pytest.fail("TEST was opened a second time"))
     capsys.readouterr()
     assert cli.main(["score", "test"]) == 0
     assert "not computed again" in capsys.readouterr().out
     with pytest.raises(ValueError, match="already opened"):
         cli.main(["score", "dev"])
+    close_again()
+
+
+def test_test_with_the_models_of_its_months_on_another_machine(small, frozen, refreshed, tmp_path, monkeypatch, capsys):
+    from c03.data import move
+    from c03.engine import bundle, registry
+    from c03.models import refresh
+    decide(refreshed, False)
+    with pytest.raises(ValueError, match="not adopted"):
+        move.pack(tmp_path / "no.bin", test=True)
+    decide(refreshed, True)
+    move.pack(tmp_path / "work.bin", test=True)
+    monkeypatch.setenv("C03_DATA_DIR", str(tmp_path / "there"))
+    move.unpack(tmp_path / "work.bin")
+    assert not [f for f in (tmp_path / "there").rglob("*") if "v2_holdout" in f.name]
+    assert cli.main(["models", "test_months"]) == 0
+    left_out = {m: {f.name.rsplit("_s", 1)[0] for f in (refresh.paths.models_dir() / "m4" / m).glob("without_*/*")} for m in ("2024-01-21", "2024-01-25", "2024-01-29")}
+    assert left_out == {"2024-01-21": {"xgboost", "sequence_transformer"}, "2024-01-25": {"xgboost", "sequence_transformer"}, "2024-01-29": set()}
+    start = opened.start({"settings": run.settings(), "refresh": refresh.settings(), "adopted": True, "fake_breakout": opened.plan.settings_hash("fake_breakout")})       # a first run that was stopped
+    assert cli.main(["score", "test"]) == 0 and cli.main(["score", "pack"]) == 0
+    r = json.loads((run.folder() / "result_test.json").read_text())
+    inputs = [n for c in refreshed["candidates"][refreshed["chosen"]]["channels"] for n in c]
+    assert r["opened"] == start and list(r["detectors"]) == ["fused", "without_refresh", *inputs, *run.RULES] and {"H-S9", "H-S10"} <= set(r)
+    assert set(r["F8_without"]) == set(refreshed["H-S4"]["families"]) and "H-S10" in capsys.readouterr().out
+    move.results(tmp_path / "results.bin")
+    monkeypatch.setenv("C03_DATA_DIR", str(small))
+    move.merge(tmp_path / "results.bin")
+
+    # the released version gives the same scores as `score test` would for its month
+    folder = bundle.write_first()
+    about = json.loads((folder / "manifest.json").read_text())
+    assert about["version"] == "2024-01-29" and about["trained_until"] == "2024-01-28" and about["levels"]["alert"] == refreshed["levels"]["alert"]
+    scorer = registry.Scorer(folder)
+    saved = json.loads((run.folder() / "month_ranks.json").read_text())["2024-01-29"]
+    z = run.History.read("BTCUSDT", "2024-01-28", "2024-01-28")[1][-400:]
+    table = scorer.table(z)
+    for n in ("xgboost", "autoencoder"):
+        s = np.mean([run.score_minutes(refresh.load("2024-01-29", n, k), z, about["window_minutes"]) for k in refresh.seeds(n)], axis=0)
+        np.testing.assert_allclose(np.asarray(table[n])[-200:], run.TailRank(**saved["rank"][n])(s)[-200:], atol=1e-5)
+    close_again()
+    decide(refreshed, refreshed["adopted"])
+
+
+def test_a_stopped_run_cannot_go_on_with_other_settings(frozen):
+    opened.start({"settings": "a"})
+    assert run.is_opened()
+    with pytest.raises(ValueError, match="other settings"):
+        opened.start({"settings": "b"})
+    close_again()
 
 
 def test_injected_day_uses_the_untouched_week_before(frozen):

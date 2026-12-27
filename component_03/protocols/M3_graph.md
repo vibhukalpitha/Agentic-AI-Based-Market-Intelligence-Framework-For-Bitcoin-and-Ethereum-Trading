@@ -46,3 +46,10 @@ and the intervals above do not include that. "The edges help" is therefore **ope
 2. The S4 choice is repeated once as scoring round 2 with three more candidates after the four of M2: SEQ4A (SEQ4 and A), SEQ4G (SEQ4 and B), SEQ4AG (both), each with equal ranks. The rule stays: mean of shown, unseen and real pumps on DEV, ties within 0.01 go to the simplest.
 3. **H-G1:** on DEV, unseen recall of SEQ4AG is above SEQ4A (all events, paired, 95% interval over days above 0). **H-G2:** B alone is above B-no-edges alone on DEV A (same test). Both are reported whatever the choice is.
 4. If the rule does not choose a candidate with B, the T-GNN is reported as tested and not used in the score.
+
+## Result of the full training
+**Without the refresh (2026-12-27, DEV): H-G1 failed** (0.369 against 0.362, [-0.037, +0.050]) and **H-G2 failed** (0.256 with and without edges, [-0.044, +0.044]). No candidate with the graph network is chosen.
+Table: `results/S4_round3.md`.
+
+**With the refresh (2026-12-27, DEV), the final comparison: H-G1 passed** (0.594 against 0.550, [+0.019, +0.075]), **H-G2 failed** (0.375 with edges, 0.412 without, [-0.113, +0.031]).
+SEQ4AG is chosen, so the T-GNN and the co-movement score are part of the Integrity Score. The edges, however, bring no measurable gain. Table: `results/S4_round3_refreshed.md`.

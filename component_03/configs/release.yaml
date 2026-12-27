@@ -1,0 +1,6 @@
+status: frozen          # frozen 2026-12-27 with protocol M7, before its first run
+max_recall_loss: 0.05
+normal_minutes: 20000   # normal DEV minutes that set the same share of alerts for both versions
+last_days: 7
+max_alert_ratio: 5
+max_seconds: 2

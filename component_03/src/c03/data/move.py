@@ -1,10 +1,11 @@
-"""Take the scoring work to another machine and back. Commands: python -m c03 move <pack | unpack | results | merge> --file FILE
+"""Take the scoring work to another machine and back. Commands: python -m c03 move <pack | unpack | results | merge> --file FILE [--test]
 
   pack     what `models relations`, `models scan`, `models refresh`, `score dev` and `score refresh` need, in one file
   unpack   put it into an empty data folder
   results  everything that is new since `unpack`, in one file
   merge    put the results into the first data folder
-No minute and no event of the TEST period and no pump of the V2 hold-out is packed. Paths inside the file are relative to the data folder.
+Without --test no minute and no event of the TEST period is packed. `pack --test` adds them for protocol T1; it is refused until the score is final.
+No pump of the V2 hold-out is ever packed. Paths inside the file are relative to the data folder.
 """
 import argparse
 import datetime as dt
@@ -20,7 +21,7 @@ import pyarrow.parquet as pq
 from c03.common import config, paths
 
 LISTING = ".unpacked.json"                     # what was there after `unpack`
-RESULT_PLACES = ("models/", "scores/", "score_s4.zip")
+RESULT_PLACES = ("models/", "scores/", "score_s4.zip", "features/test_opened/")
 SKIP = ("out_of_fold.parquet",)
 
 
@@ -43,6 +44,23 @@ def needed():
     return [f.relative_to(root) for f in files]
 
 
+def needed_for_test():
+    """Planted TEST days as bars, and the real bars their features are computed with."""
+    from c03.data import barstore
+    from c03.features.build import CONTEXT_DAYS
+    from c03.scoring import integrity, opened
+    if not integrity.active().get("adopted"):
+        raise ValueError("the refreshed score is not adopted: there is nothing to do for TEST on another machine")
+    root, files = paths.data_dir(), []
+    for name, (kind, version) in opened.PLANTED.items():
+        for f in opened.event_files(name):
+            symbol, date = f.stem.split("_")
+            files += [f, paths.injected_dir(kind) / version / "bars_1m" / symbol / date[:4] / f.name]
+            before = pd.date_range(end=pd.Timestamp(date) - pd.Timedelta(days=1), periods=CONTEXT_DAYS).strftime("%Y-%m-%d")
+            files += [Path(barstore.paths(str(root / "barstore_v2"), symbol, d)[0]) for d in before]
+    return sorted({f.relative_to(root) for f in files})
+
+
 def _write(file, members):
     """tar of (path on disk, name inside); finished files only get the real name."""
     file = Path(file)
@@ -55,9 +73,10 @@ def _write(file, members):
     return file.stat().st_size
 
 
-def pack(file):
-    root, end = paths.data_dir(), pd.Timestamp(config.load("splits")["splits"]["CAL"]["end"], tz="UTC") + pd.Timedelta(days=1)
-    files = needed()
+def pack(file, test=False):
+    last = config.load("splits")["splits"]["TEST" if test else "CAL"]["end"]
+    root, end = paths.data_dir(), pd.Timestamp(last, tz="UTC") + pd.Timedelta(days=1)
+    files = needed() + (needed_for_test() if test else [])
     with tempfile.TemporaryDirectory() as tmp:
         history = []
         for symbol in config.load("data")["symbols"]:
@@ -65,7 +84,7 @@ def pack(file):
             pq.write_table(pq.read_table(root / name, filters=[("ts_utc", "<", end)]), Path(tmp) / f"{symbol}.parquet", compression="zstd")
             history.append((Path(tmp) / f"{symbol}.parquet", name))
         size = _write(file, [*history, *((root / f, f.as_posix()) for f in files)])
-    print(f"packed {len(files) + len(history)} files, {size / 1e9:.2f} GB, days up to {config.load('splits')['splits']['CAL']['end']}")
+    print(f"packed {len(files) + len(history)} files, {size / 1e9:.2f} GB, days up to {last}")
 
 
 def _extract(file, root):
@@ -119,6 +138,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 move", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["pack", "unpack", "results", "merge"])
     ap.add_argument("--file", required=True)
+    ap.add_argument("--test", action="store_true", help="pack: also what protocol T1 needs to open TEST")
     a = ap.parse_args(argv)
-    {"pack": pack, "unpack": unpack, "results": results, "merge": merge}[a.cmd](a.file)
+    {"pack": lambda f: pack(f, a.test), "unpack": unpack, "results": results, "merge": merge}[a.cmd](a.file)
     return 0

@@ -1,10 +1,26 @@
 """From the fused score to p-value, state, episodes and the 0-100 Integrity Score (protocol S4, section 4)."""
+import json
+
 import numpy as np
 import pandas as pd
 
-from c03.common import config
+from c03.common import config, paths
 
 STATES = ("NORMAL", "WATCH", "ALERT", "NO_DATA")
+
+
+def folder(repair_round=None):
+    return paths.models_dir() / f"s4_round{repair_round or config.load('scoring')['repair_round']}"
+
+
+def active():
+    """The frozen score in use: the monthly refreshed one if protocol M4 adopted it."""
+    for name in ("refresh.json", "frozen.json"):
+        if (folder() / name).exists():
+            r = json.loads((folder() / name).read_text(encoding="utf-8"))
+            if r.get("adopted", True):
+                return r
+    raise FileNotFoundError("no frozen score: run `python -m c03 score dev` first")
 
 
 def p_values(scores, minutes=None, min_share=None):
@@ -30,6 +46,10 @@ def adaptive_level(p, level, step):
         if v == v:
             a = min(max(a + gamma * (level - (v <= a)), 0.0), 10 * level)
     return out
+
+
+def level_path(p, alert, adaptive):
+    return adaptive_level(p, alert, config.load("scoring")["aci_step"]) if adaptive else np.full(len(p), alert)
 
 
 def states(p, alert, watch):

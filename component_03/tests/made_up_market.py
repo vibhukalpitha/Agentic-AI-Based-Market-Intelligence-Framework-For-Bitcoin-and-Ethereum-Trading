@@ -15,9 +15,10 @@ INJECTED = [("BTCUSDT", "2024-01-09"), ("ETHUSDT", "2024-01-10"), ("BTCUSDT", "2
             ("ETHUSDT", "2024-01-14"), ("BTCUSDT", "2024-01-18"), ("ETHUSDT", "2024-01-20"),
             ("BTCUSDT", "2024-01-26"), ("ETHUSDT", "2024-01-27")]
 EXTRA = [("BTCUSDT", "2024-01-15"), ("ETHUSDT", "2024-01-16")]
+FAKE_BREAKOUT = [("BTCUSDT", "2024-01-27"), ("ETHUSDT", "2024-01-26")]
 SETTINGS = {
     "C03_CFG__SPLITS__SPLITS": json.dumps({"TRAIN": {"start": "2024-01-02", "end": "2024-01-16"}, "DEV": {"start": "2024-01-17", "end": "2024-01-22"},
-                                           "CAL": {"start": "2024-01-23", "end": "2024-01-24"}, "TEST": {"start": "2024-01-25", "end": "2024-01-28"}}),
+                                           "CAL": {"start": "2024-01-23", "end": "2024-01-24"}, "TEST": {"start": "2024-01-25", "end": "2024-01-28"}, "LIVE_T": {"start": "2024-01-29", "end": None}}),
     "C03_CFG__FEATURES__NORMALISATION__WINDOW_MINUTES": "1440",
     "C03_CFG__MODELS__DATA__NORMAL_WINDOWS": "3000", "C03_CFG__MODELS__DATA__AUTOENCODER_WINDOWS": "4000",
     "C03_CFG__EXTENSION__TRAIN_DAYS": "2", "C03_CFG__MODELS__WINDOW_CANDIDATES": "[5]", "C03_CFG__MODELS__SEEDS": "[0, 1]", "C03_CFG__MODELS__LEARNING_CURVE": "[0.5]",
@@ -59,6 +60,12 @@ def pump_files(folder):
     (folder / "v2_holdout_XBTC_2020-01-01_0100.parquet").write_bytes(b"not read")
 
 
+def plant(base, stamp, trades, symbol, date, rows):
+    mixed, table = injectors.inject(trades, date, symbol, rows)
+    barstore.write_parquet_atomic(barstore.compute_bars(mixed, date, symbol)[0], str(base / "bars_1m" / symbol / "2024" / f"{symbol}_{date}.parquet"), {"synth_config": stamp})
+    barstore.write_parquet_atomic(table, str(base / "events" / f"{symbol}_{date}.parquet"), {"synth_config": stamp})
+
+
 def build(root):
     """Bars, events and features of the whole market in `root`."""
     with pytest.MonkeyPatch.context() as mp:
@@ -75,9 +82,11 @@ def build(root):
                         name = f"EXTRA-{i:03d}" if extra else f"{s}{d}"
                         rows = pd.DataFrame([{"event_id": f"{name}-{j}-{v}", "split": split, "symbol": s, "date": d, "version": v, "family": f, "level": "strong",
                                               "start_minute": 200 + 300 * j, "seed": [i, j, ord(v)]} for j, f in enumerate(FAMILIES)])
-                        mixed, table = injectors.inject(trades, d, s, rows)
-                        base, stamp = paths.injected_dir(extra) / v, {"synth_config": plan.settings_hash(extra)}
-                        barstore.write_parquet_atomic(barstore.compute_bars(mixed, d, s)[0], str(base / "bars_1m" / s / "2024" / f"{s}_{d}.parquet"), stamp)
-                        barstore.write_parquet_atomic(table, str(base / "events" / f"{s}_{d}.parquet"), stamp)
+                        plant(paths.injected_dir(extra) / v, plan.settings_hash(extra), trades, s, d, rows)
+                if (s, d) in FAKE_BREAKOUT:
+                    for v in "AB":
+                        rows = pd.DataFrame([{"event_id": f"F8{s}{d}-{j}-{v}", "split": "TEST", "symbol": s, "date": d, "version": v, "family": plan.FAKE_BREAKOUT, "level": "strong",
+                                              "start_minute": 200 + 300 * j, "seed": [i, j, ord(v)]} for j in range(4)])
+                        plant(paths.injected_dir("fake_breakout") / v, plan.settings_hash("fake_breakout"), trades, s, d, rows)
         pump_files(paths.injected_dir() / "pumps")
         assert cli.main(["features", "history"]) == 0 and cli.main(["features", "injected"]) == 0

@@ -32,4 +32,5 @@ Limits: one model each, two periods, DEV days were looked at. Only TEST can conf
    If the refresh is adopted, TEST stays closed until the code for the TEST months exists.
 
 ## Result
-Not run yet: `models relations`, `score dev`, `models refresh`, `score refresh`.
+**Adopted** (2026-12-27, DEV). SEQ4AG is chosen: mean 0.842 against 0.716 for the same candidate without refresh (+0.126), real pumps 1.000 in both. Unseen recall 0.595 against 0.367.
+H-S4 with the refresh: above the best simple rule in 5 of 6 unseen families. Table: `results/S4_round3_refreshed.md`. TEST follows with protocol `T1_test.md`.

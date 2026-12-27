@@ -58,5 +58,32 @@ Ranges, fixed on 2026-12-27 before any day was built (`configs/orderbook.yaml`, 
 - **TEST** is opened once, after that. It also shows what happens with the limit set on TUNE, as a live service would have to do it.
 - **Limits:** untouched days may hold real spoofing, which then counts as a false alert. Sizes of planted events and the features both use the depth of the hour before, which helps the detectors.
 
+## 5. Checks before TEST, written on 2026-12-27 after the TUNE table and before they ran (`python -m c03 orderbook check`)
+TUNE gave the transformer 0.908 and every simple rule at most 0.013, the scan 0.000. That is a large gap, so before TEST is opened:
+1. **Rules:** their recall is also shown at 10, 50 and 200 false episodes per day, with the number of untouched seconds that share the largest value a rule can give. A rule or a scan that reaches its upper end many times a day cannot be set to 2 false episodes.
+   The real comparison is therefore XGBoost, a learned model with the same numbers; its paired difference is reported beside H-O1. The rules stay as they are.
+2. **Placebo:** the same events are planted again with 0.02, 0.2 and 0.5 of the usual depth (or of the pulled share). With 0.02 almost nothing is there. If more than chance + 0.05 of these are found, the detector sees the planting and not the pattern, and **TEST stays closed**.
+3. **Unseen patterns:** O1 and O2 are alike, so leaving out one of them while the other is shown is a mild test. O3 is the only really different pattern, and SEQ found 0.000 of it when it was left out, while the output that never saw any pattern found 0.225.
+   One more candidate is therefore compared: SEQ_U, the known-pattern output and the unknown-pattern output as two channels that share one budget. It replaces SEQ if its mean on TUNE is at least 0.02 higher. No other candidate follows.
+
 ## Result
-Detectors not trained yet.
+**TUNE (2026-12-27, settings 44e57379ea62, 20 coin-days, 240 planted events, 2 false episodes per coin-day; TEST closed)**
+
+| Candidate | Shown | Left out | Mean |
+|---|---|---|---|
+| XGB | 0.742 | 0.142 | 0.442 |
+| **SEQ (chosen)** | 0.908 | 0.383 | 0.646 |
+| BOTH | 0.921 | 0.308 | 0.615 |
+| BOTH_U | 0.904 | 0.304 | 0.604 |
+| BOTH_US | 0.896 | 0.267 | 0.581 |
+| BOTH_S | 0.879 | 0.154 | 0.517 |
+
+| Pattern | SEQ | XGBoost | Unknown output, never shown a pattern | SEQ, pattern left out | Best rule |
+|---|---|---|---|---|---|
+| O1 spoofing | 0.975 | 0.512 | 0.425 | 0.625 | 0.013 |
+| O2 layering | 0.975 | 0.938 | 0.613 | 0.525 | 0.013 |
+| O3 liquidity pull | 0.775 | 0.775 | 0.225 | **0.000** | 0.013 |
+
+SEQ: 95% interval 0.87 to 0.95; 0.887, 0.908 and 0.925 at 1, 2 and 4 false episodes; 0.908 for both coins; median delay 1 second. Weakest: small pulls (0.519).
+The scan finds nothing here. H-O1 and H-O2 would pass on TUNE; only TEST decides.
+The checks of section 5 are still to run.

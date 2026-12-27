@@ -69,12 +69,16 @@ def load(month, name, seed, left_out=None):
 class Recent:
     """The real minutes of both symbols in the days before a month."""
 
-    def __init__(self, month):
+    def __init__(self, month, leave_out=()):
+        """leave_out: [(symbol, first, last)] times that must not count as normal, e.g. confirmed manipulation."""
         start = pd.Timestamp(month, tz="UTC")
         first, parts, ends = start - pd.Timedelta(days=config.load("refresh")["recent_days"]), [], []
         for symbol in config.load("data")["symbols"]:
             t = pd.read_parquet(paths.data_dir() / "features" / f"{symbol}.parquet", filters=[("ts_utc", ">=", first - pd.Timedelta(hours=2)), ("ts_utc", "<", start)])
             z = t[feature_names()].to_numpy(np.float32)
+            for s, a, b in leave_out:
+                if s == symbol:
+                    z[((t["ts_utc"] >= a) & (t["ts_utc"] <= b)).to_numpy()] = np.nan
             ends.append(np.flatnonzero((t["ts_utc"] >= first).to_numpy()) + sum(map(len, parts)))
             parts.append(z)
         self.x, self._ends = np.concatenate(parts), np.concatenate(ends)
@@ -135,21 +139,24 @@ def fit_comovement(data, recent, rng):
     return m.fit(np.concatenate([data.x[data.rows_of(old, m.minutes)], recent.windows(pick(rng, recent.ends(m.minutes), n), m.minutes)]))
 
 
-def train_all(data, first, last, left_out_until):
-    """All months of a period, oldest first. Models without one family are only needed for months in which planted events are scored."""
+def jobs_of(month, planted, names, families):
+    """[(detector, seed, family left out)] of one month. Models without one family are only needed where planted events are scored;
+    those that go on from the month before are also trained in the months between."""
+    jobs = [(n, s, None) for n in MAIN if n in names for s in seeds(n)]
+    here = any(month in months(*p) for p in planted)
+    later = any(month <= last for _, last in planted)
+    return jobs + [(n, seeds(n)[0], f) for n in LEFT_OUT for f in families if here or (later and n in GO_ON)]
+
+
+def train_all(data, last, planted, names=MAIN):
+    """All months from the start of DEV, oldest first; finished ones are kept. planted: [(first, last)] periods with planted events that are scored."""
     root = train.round_folder()
     result = read_json(root, "result_M1.json")
     run, families = train.Run(data, root, result["arm"]), sorted(data.family.dropna().unique())
-    every = months(first, last)
     begin = months(config.load("splits")["splits"]["DEV"]["start"], last)                        # the chain always starts after TRAIN
     known = {}
     for k, month in enumerate(begin):
-        if month not in every:
-            continue
-        jobs = [(n, s, None) for n in MAIN for s in seeds(n)]
-        if month <= left_out_until:
-            jobs += [(n, seeds(n)[0], f) for n in LEFT_OUT for f in families]
-        jobs = [j for j in jobs if not is_ready(folder(month, *j))]
+        jobs = [j for j in jobs_of(month, planted, names, families) if not is_ready(folder(month, *j))]
         if not jobs:
             continue
         recent, t_month = Recent(month), time.time()

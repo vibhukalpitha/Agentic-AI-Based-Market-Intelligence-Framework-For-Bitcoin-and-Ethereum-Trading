@@ -9,6 +9,9 @@ from c03.common import config
 from c03.common.hashing import sha256_config
 
 
+FAKE_BREAKOUT = "F8_fake_breakout"
+
+
 def split_days(name, exclude=()):
     """Days of one split, without the 7-day burn-in and the embargo at its start."""
     cfg = config.load("splits")
@@ -20,13 +23,16 @@ def split_days(name, exclude=()):
 
 
 def longest(family, spec):
+    if isinstance(spec.get("minutes"), dict):                                    # an event of several parts
+        return sum(max(m) for m in spec["minutes"].values())
     return 8 if family == "F1_pump_dump" else max(spec.get("minutes", [1]))      # keeps the frozen event places
 
 
-def _split_rows(rng, split, index, pool, n_days, versions, seed, prefix):
+def _split_rows(rng, split, index, pool, n_days, versions, seed, prefix, families=None):
     """The events of one split: days spread over the pool, families and levels in balanced random order."""
     cfg, symbols = config.load("synth"), config.load("data")["symbols"]
-    combos = list(itertools.product(cfg["families"], cfg["levels"]))
+    families = families or cfg["families"]
+    combos = list(itertools.product(families, cfg["levels"]))
     slot, rows = (1440 - cfg["first_minute"]) // cfg["events_per_day"], []
     block = np.array_split(np.arange(len(pool)), n_days)                  # spread the days over the whole split
     days = [pool[rng.choice(b)] for b in block]
@@ -35,7 +41,7 @@ def _split_rows(rng, split, index, pool, n_days, versions, seed, prefix):
     for i, day in enumerate(days):
         for j in range(cfg["events_per_day"]):
             family, level = queue.pop()
-            room = slot - cfg["min_gap_minutes"] - longest(family, cfg["families"][family])
+            room = slot - cfg["min_gap_minutes"] - longest(family, families[family])
             start = cfg["first_minute"] + j * slot + int(rng.integers(0, room))
             for v, version in enumerate(versions):
                 rows.append({"event_id": f"{prefix}-{i:03d}-{j}-{version}", "split": split, "symbol": symbols[i % len(symbols)],
@@ -60,7 +66,16 @@ def build_extension(exclude=("2023-03-24",)):
     return pd.DataFrame(_split_rows(np.random.default_rng(cfg["seed"]), "TRAIN", 0, pool, cfg["train_days"], cfg["versions"], cfg["seed"], "EXTRA"))
 
 
+def build_fake_breakout(exclude=("2023-03-24",)):
+    """F8 on TEST days without any other planted event (protocol T1). Never used in training."""
+    cfg = config.load("fake_breakout")
+    pool = split_days(cfg["split"], {*exclude, *build_plan()["date"]})
+    return pd.DataFrame(_split_rows(np.random.default_rng(cfg["seed"]), cfg["split"], 0, pool, cfg["days"], cfg["versions"], cfg["seed"], "F8", {FAKE_BREAKOUT: cfg["family"]}))
+
+
 def settings_hash(extension=False):
     """Stamp of every injected file: it says which settings built it."""
     synth = config.load("synth")
+    if extension == "fake_breakout":
+        return sha256_config({"synth": synth, "fake_breakout": config.load("fake_breakout")})
     return sha256_config({"synth": synth, "extension": config.load("extension")} if extension else synth)

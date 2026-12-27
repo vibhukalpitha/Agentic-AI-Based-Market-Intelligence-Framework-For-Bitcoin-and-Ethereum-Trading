@@ -57,6 +57,19 @@
 | 2026-12-27 | Tardis order books (first day of every month since 2019, free) are kept as a possible second source for protocol L2 | read in its docs only, no file opened yet; would give about 31 days per coin inside TRAIN and 9 inside DEV of the trade models; research use is allowed, passing the data on is not |
 | 2026-12-27 | Order-book detector: details fixed in protocol L2, section 4, after the days were built (178 of 180 coin-days are good) and before any planted event was scored | the comparison and the choice on TUNE must not depend on results; a fourth simple rule (emptied side) makes the hypotheses harder |
 | 2026-12-27 | The order-book transformer reads two seconds per step | one step per second would take about 13 hours of training on two CPU cores; no GPU can be counted on |
+| 2026-12-27 | Round 3 of S4 without refresh: SEQ4_S chosen, H-N1 passed, H-G1 and H-G2 failed | `results/S4_round3.md`; the final choice waits for the refreshed comparison of protocol M4 |
+| 2026-12-27 | No simple rule inside the score; rules stay as baselines | the author's decision: the project has to show learned methods and data and AI engineering |
+| 2026-12-27 | New protocol M6: learn a new kind from a few confirmed examples at the monthly refresh | the only learned idea of seven that helped in the small check besides the refresh; tested on DEV before it is used |
+| 2026-12-27 | Impact is measured with means of 5 minutes and only on the disturbed side (protocol R1) | one minute of volume jumps by far more than 20% on quiet days; a planted recovery time comes back within 1 minute |
+| 2026-12-27 | Explanations are exact Shapley values of three feature groups for the whole fused score (protocol E1) | 8 combinations only, so nothing has to be estimated; the truth of planted events is known, so the answers can be tested |
+| 2026-12-27 | Similar moments are searched with the inner state of our own transformer, if it beats the description without learning on DEV (H-C1) | learned and tested, instead of a hand-made distance; time warping is too slow for five years of minutes |
+| 2026-12-27 | Every model version is one folder that never changes; a new one goes live only after three checks, and one command goes back (protocol M7) | the live service, the explanations and the tests must use the same models |
+| 2026-12-27 | Alerts confirmed as manipulation, or still unclear, are never learned as normal minutes | otherwise the monthly retraining would teach the models to overlook them |
+| 2026-12-27 | API with FastAPI, database SQLite behind one file with all SQL | contract v1.0 is compared with a stored copy in every test run; Postgres later means changing one file |
+| 2026-12-27 | Live trades are read in microseconds, lost trades are asked for again by their id | the Bar Store has microseconds since 2025 (share of equal trade times); without the repair one lost connection would leave 96 minutes without a score |
+| 2026-12-27 | Round 3 of S4 with refresh: refresh adopted, SEQ4AG chosen; H-S4 (5 of 6) and H-G1 passed, H-G2 and H-N1 failed | `results/S4_round3_refreshed.md`; the T-GNN is part of the score, its edges show no gain, the scan is not used |
+| 2026-12-27 | Protocol T1 fixes how TEST is opened: models of each month, F8 fake breakout as a family nobody was shown, refreshed against not refreshed | written before any TEST model or score exists; the models of 1 December 2026 become the live version |
+| 2026-12-27 | Order-book detector: SEQ chosen on TUNE (0.908 shown, 0.383 left out); three checks before TEST | rules and scan near 0 needed an explanation, and O3 was not found when left out; protocol L2, section 5 |
 
 ## Open
 | Question | Needed by |
@@ -74,7 +87,7 @@
 | Unstable transformer | MEAN2 can leave it out; ablation without each detector and each feature group | S4, S5 | |
 | No order book | CryptoHFTData from 2025-06-28: spread, depth and order-book activity as evidence and for impact and recovery. A spoofing check only if time allows | after S4 | starts after TRAIN and DEV, so it cannot train the main models; no labelled spoofing found |
 | Drift | adaptive level compared on CAL, alert share of every month (H-S7), later the same check on live data | S4, S8 | a real change of the market needs new training |
-| Training by hand | one command that runs features, training, scoring and packing in order | S8 | the start stays manual, a new model is released only after its checks pass |
+| Training by hand | one command trains, checks and releases a new version (`c03 retrain`), one goes back (`c03 versions rollback`) | S8, code done 2026-12-27 | the start stays manual; first real run after the score is final |
 
 CryptoHFTData as read on 2026-12-26 (web pages; no file downloaded yet): Binance spot order books from 2025-06-28, hourly Parquet; 60 files per minute without an account, no limit with a free one.
 Terms: personal and internal use, no redistribution of the data, own results may be published as long as the data cannot be rebuilt from them. University use is not named. Known gaps: 4-5, 9-10 April and 22 September 2026.

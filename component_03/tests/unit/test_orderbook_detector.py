@@ -11,7 +11,7 @@ pytest.importorskip("xgboost")
 
 from c03.common import config
 from c03.data.barstore import write_parquet_atomic
-from c03.orderbook import build, detector, features, plant, rebuild, result
+from c03.orderbook import build, check, detector, features, plant, rebuild, result
 
 BINS = config.load("orderbook")["bins_bp"]
 
@@ -61,6 +61,14 @@ def test_every_rule_reacts_to_its_pattern(table):
     highest = lambda n, a, b: r[n][:, a:b].max() / np.nanquantile(r[n][:, 10_000:], 0.999)
     assert highest("rule_largest", 5000, 5030) > 1.5 and highest("rule_one_sided", 5000, 5030) > 1.5 and highest("rule_cancelled", 5030, 5031) > 1.5 and highest("rule_empty", 9000, 9060) > 1.5
     assert r["rule_one_sided"][0, 5010] > 0 > r["rule_one_sided"][1, 5010]
+
+
+def test_a_placebo_changes_almost_nothing_at_the_same_places(table):
+    normal = plant.plant_day(table, "BTCUSDT", "2026-01-05")[1]
+    changed, events = check.plant_small(table, "BTCUSDT", "2026-01-05", 0.02)
+    assert events["start_minute"].iloc[0] == normal["start"].iloc[0] and set(events["pattern"]) == set(plant.PATTERNS) and (events["size"] == 0.02).all()
+    x, y = (t[[c for c in t.columns if c.startswith("depth")]].to_numpy() for t in (table, changed))
+    assert (x != y).any() and np.abs(x - y).max() <= 0.021 * max(x.max(), table.filter(like="depth_bid").sum(axis=1).max())
 
 
 DAYS = {"TRAIN": ["2026-01-05", "2026-01-15", "2026-02-05", "2026-02-15"], "TUNE": ["2026-06-05", "2026-07-05"], "TEST": ["2026-08-05", "2026-09-05"]}
@@ -137,7 +145,23 @@ def test_tune_freezes_and_test_is_opened_once(world, monkeypatch, capsys):
     with monkeypatch.context() as m, pytest.raises(ValueError, match="other settings"):
         m.setenv("C03_CFG__ORDERBOOK_DETECTOR__EVALUATION__BUDGET_PER_DAY", "4")
         result.cmd_test(None)
+    with pytest.raises(ValueError, match="section 5"):
+        result.cmd_test(None)
+    assert check.cmd_check(None) == 0
+    frozen = json.loads((result.folder() / "frozen.json").read_text())
+    c, text = frozen["check"], capsys.readouterr().out
+    assert set(c["placebo"]["sizes"]) == {"0.02", "0.2", "0.5"} and set(c["rules"]) == {*features.RULES, "scan", "xgboost", "chosen"} and "TEST: still closed" in text
+    better = c["second_channel"]["mean"] >= frozen["candidates"][c["before"]]["mean"] + check.MARGIN
+    assert (frozen["chosen"] == check.NEW) == better and not (result.folder() / "scores_test").exists()
+    c["placebo"]["pass"] = False
+    (result.folder() / "frozen.json").write_text(json.dumps(frozen))
+    with pytest.raises(ValueError, match="TEST stays closed"):
+        result.cmd_test(None)
+    c["placebo"]["pass"] = True
+    (result.folder() / "frozen.json").write_text(json.dumps(frozen))
     assert result.cmd_test(None) == 0
+    with pytest.raises(ValueError, match="already opened"):
+        check.cmd_check(None)
     first = (result.folder() / "result_test.json").read_bytes()
     assert result.cmd_test(None) == 0 and (result.folder() / "result_test.json").read_bytes() == first
     with pytest.raises(ValueError, match="already opened"):

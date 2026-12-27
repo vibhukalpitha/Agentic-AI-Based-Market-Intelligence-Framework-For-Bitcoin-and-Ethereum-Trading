@@ -36,8 +36,9 @@ def data_dir():
     return _required("C03_DATA_DIR")
 
 
-def injected_dir(extension=False):
-    return data_dir() / ("barstore_v2_injected_extra" if extension else "barstore_v2_injected")
+def injected_dir(kind=False):
+    """False: the days of synth.yaml, True: the extra TRAIN days, "fake_breakout": the days of F8."""
+    return data_dir() / ("barstore_v2_injected" + {False: "", True: "_extra", "fake_breakout": "_fake_breakout"}[kind])
 
 
 def models_dir():

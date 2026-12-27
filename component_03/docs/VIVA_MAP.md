@@ -22,6 +22,7 @@
 | Why did the transformer get worse on synthetic events in round 2? | `protocols/M1_models.md`, result of repair round 2 | |
 | How are three detectors joined into one score? | `src/c03/scoring/fusion.py`, `protocols/S4_score.md` | `tests/unit/test_scoring.py` |
 | The market changes. How do the models keep up? | `src/c03/models/refresh.py`, `src/c03/scoring/refreshed.py`, `protocols/M4_refresh.md` | `test_refresh_never_sees_its_own_days` |
+| Does it work on data nobody looked at, and on a pattern nobody was shown? | `src/c03/scoring/opened.py`, `configs/fake_breakout.yaml`, `protocols/T1_test.md` | `test_test_with_the_models_of_its_months_on_another_machine`, `test_fake_breakout_breaks_the_last_hour_and_comes_back` |
 | What does the T-GNN do without an order book? | `src/c03/models/graph.py`, `protocols/M3_graph.md` | `test_graph_looks_back_only_and_the_short_way_is_equal`, `test_every_feature_has_few_neighbours_and_no_edges_means_no_messages` |
 | How does a broken relation between features show? | `src/c03/models/comovement.py` | `test_comovement_sees_a_broken_relation_and_not_a_larger_move` |
 | What happens when scoring is stopped halfway? | `src/c03/scoring/saved.py` | `test_a_stopped_run_goes_on_and_both_outputs_need_one_pass` |
@@ -38,5 +39,16 @@
 | How were the order-book days chosen? | `src/c03/orderbook/build.py` `plan` | `test_plan_is_fixed_and_covers_all_splits` |
 | How does the work move to another machine without opening TEST? | `src/c03/data/move.py` | `test_the_work_moves_to_another_machine_and_back` |
 | Why a transformer and not only XGBoost? | `protocols/M2_unseen.md`, `xgboost_disturbed` in `unseen.py` | |
+| How strong is the effect of an alert, and how long until the market is back to usual? | `src/c03/impact/measure.py`, `survival.py`, `protocols/R1_impact.md` | `test_planted_recovery_time_comes_back`, `test_survival_curve_counts_censored_cases` |
+| How do you know the measured impact is not there on quiet days too? | `impact/run.py` `placebo`, `measure.py` `controls` | `test_quiet_moments_have_no_impact_and_the_daily_pattern_is_gone` |
+| Why did the system raise this alert? | `src/c03/explain/shapley.py`, `protocols/E1_evidence.md` part A | `test_contributions_are_exact_and_add_up` |
+| How sure is an alert? | `src/c03/uncertainty/evidence.py`, E1 part B | `test_evidence_level_counts_the_checks` |
+| Did this happen before? Can a neighbour come from the future? | `src/c03/similar/index.py`, E1 part C | `test_neighbours_come_from_the_past_of_the_same_coin_and_stay_apart` |
+| What is a model version, and can it change after its release? | `src/c03/engine/bundle.py`, `registry.py` | `test_a_changed_detector_is_refused_and_versions_are_never_rewritten` |
+| How are the models retrained, and what if the new one is worse? | `src/c03/engine/retrain.py`, `protocols/M7_release.md` | `test_retraining_makes_a_checked_version_and_leaves_confirmed_alerts_out`, `test_versions_switch_and_go_back` |
+| Is the live score the same as the score that was tested? | `src/c03/engine/live.py` `Coin` | `test_live_minutes_equal_the_history` |
+| What happens when the connection to Binance breaks? | `live.py` `Minutes.repair` | `test_live_bars_equal_the_bar_store_even_when_messages_were_lost`, `test_lost_trades_that_cannot_be_fetched_are_no_data` |
+| How do other components use C03, and what if a route changes? | `docs/API_CONTRACT.md`, `src/c03/api/app.py` | `test_openapi_is_the_stored_contract` |
+| How would the database be replaced? | `src/c03/store/repository.py`, the only file with SQL | `tests/unit/test_repository.py` |
 
 New rows are added at the end of every stage.

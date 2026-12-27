@@ -5,5 +5,5 @@ rest_prefix: /api/c03
 websocket_path: /ws/c03/stream
 states: [NORMAL, WATCH, ALERT, NO_DATA]
 routes: [/health, /status, /bars, /windows, /alerts, /day, /reliability, /explain, /similar, /model-info,
-         /replay/start, /replay/stop, /replay/status, /impact, /impact/summary]
+         /replay/start, /replay/stop, /replay/status, /impact, /impact/summary, /confirm]
 database: {backend: sqlite, table_prefix: c03_}

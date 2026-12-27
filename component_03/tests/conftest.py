@@ -1,3 +1,4 @@
+import json
 import os
 import zipfile
 
@@ -63,3 +64,15 @@ def small(market, monkeypatch):
     for k, v in {**made_up_market.SETTINGS, "C03_DATA_DIR": str(market)}.items():
         monkeypatch.setenv(k, v)
     return market
+
+
+@pytest.fixture
+def frozen(small):
+    """The made-up market with all detectors trained and the score frozen on DEV."""
+    pytest.importorskip("torch")
+    pytest.importorskip("xgboost")
+    from c03 import cli
+    from c03.scoring import run
+    if not (run.folder() / "frozen.json").exists():
+        assert cli.main(["models", "train"]) == 0 and cli.main(["models", "unseen"]) == 0 and cli.main(["models", "relations"]) == 0 and cli.main(["models", "scan"]) == 0 and cli.main(["score", "dev"]) == 0
+    return json.loads((run.folder() / "frozen.json").read_text())

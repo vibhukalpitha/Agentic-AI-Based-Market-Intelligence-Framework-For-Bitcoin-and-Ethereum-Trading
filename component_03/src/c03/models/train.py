@@ -265,8 +265,25 @@ def cmd_relations(a):
 def cmd_refresh(a):
     from c03.models import refresh
     s = config.load("splits")["splits"]
-    refresh.train_all(load_data(), s["DEV"]["start"], s["CAL"]["end"], left_out_until=s["DEV"]["end"])
+    refresh.train_all(load_data(), s["CAL"]["end"], [(s["DEV"]["start"], s["DEV"]["end"])])
     print("the models of every month are trained")
+    return 0
+
+
+def cmd_test_months(a):
+    """Protocol T1: only the detectors of the chosen score. The first month after TEST is for the live service."""
+    from c03.models import refresh, scan
+    from c03.scoring import integrity
+    from c03.scoring.fusion import detectors_of
+    score, s = integrity.active(), config.load("splits")["splits"]
+    if not score.get("adopted"):
+        raise ValueError("the monthly refresh was not adopted: TEST needs no models of its own months")
+    names, data = detectors_of(score["candidates"][score["chosen"]]["channels"]), load_data()
+    periods = [(s[x]["start"], s[x]["end"]) for x in ("DEV", "TEST")]
+    refresh.train_all(data, s["LIVE_T"]["start"], periods, names)
+    if "scan" in names:
+        scan.fit_all(data, s["TEST"]["start"], s["LIVE_T"]["start"])
+    print("the models of every TEST month and of the live version are trained")
     return 0
 
 
@@ -377,7 +394,7 @@ def cmd_pack(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 models", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["train", "unseen", "relations", "refresh", "scan", "pumps", "report", "oof", "pack"])
+    ap.add_argument("cmd", choices=["train", "unseen", "relations", "refresh", "test_months", "scan", "pumps", "report", "oof", "pack"])
     a = ap.parse_args(argv)
     c03_logging.setup()
-    return {"train": cmd_train, "unseen": cmd_unseen, "relations": cmd_relations, "refresh": cmd_refresh, "scan": cmd_scan, "pumps": cmd_pumps, "report": cmd_report, "oof": cmd_oof, "pack": cmd_pack}[a.cmd](a)
+    return {"train": cmd_train, "unseen": cmd_unseen, "relations": cmd_relations, "refresh": cmd_refresh, "test_months": cmd_test_months, "scan": cmd_scan, "pumps": cmd_pumps, "report": cmd_report, "oof": cmd_oof, "pack": cmd_pack}[a.cmd](a)

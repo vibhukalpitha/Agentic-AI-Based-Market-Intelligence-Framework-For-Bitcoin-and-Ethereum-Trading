@@ -88,7 +88,7 @@ def load(month=None):
     return Scan.load(f)
 
 
-def fit(data, month=None):
+def fit(data, month=None, recent=None):
     """Normal TRAIN minutes; for a month half of them come from the days just before it."""
     from c03.models import refresh
     m, rng = Scan(), np.random.default_rng([int((month or "0").replace("-", "")), 47])
@@ -97,7 +97,7 @@ def fit(data, month=None):
     old = np.sort(rng.choice(train_rows, min(n // 2 if month else n, len(train_rows)), replace=False))
     x = data.x[data.rows_of(old, m.minutes)]
     if month:
-        recent = refresh.Recent(month)
+        recent = recent or refresh.Recent(month)
         x = np.concatenate([x, recent.windows(refresh.pick(rng, recent.ends(m.minutes), len(old)), m.minutes)])
     return m.fit(x)
 

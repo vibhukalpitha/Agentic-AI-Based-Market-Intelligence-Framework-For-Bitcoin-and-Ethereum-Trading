@@ -217,10 +217,10 @@ def cmd_verify(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 orderbook", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["plan", "days", "verify", "train", "tune", "test", "pack"])
+    ap.add_argument("cmd", choices=["plan", "days", "verify", "train", "tune", "check", "test", "pack"])
     a = ap.parse_args(argv)
     c03_logging.setup()
-    if a.cmd in ("train", "tune", "test", "pack"):
-        from c03.orderbook import detector, result
-        return {"train": detector.cmd_train, "tune": result.cmd_tune, "test": result.cmd_test, "pack": result.cmd_pack}[a.cmd](a)
+    if a.cmd in ("train", "tune", "check", "test", "pack"):
+        from c03.orderbook import check, detector, result
+        return {"train": detector.cmd_train, "tune": result.cmd_tune, "check": check.cmd_check, "test": result.cmd_test, "pack": result.cmd_pack}[a.cmd](a)
     return {"plan": cmd_plan, "days": cmd_days, "verify": cmd_verify}[a.cmd](a)
