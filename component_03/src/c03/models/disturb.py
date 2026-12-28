@@ -7,9 +7,9 @@ import torch
 KINDS = ("paste", "shift", "stretch", "freeze")
 
 
-def disturb(x, donors, gen, cfg):
+def disturb(x, donors, gen, cfg, groups=None):
     """x, donors: [n, minutes, features] in z-values. Returns the disturbed copy and a label per minute:
-    1 = disturbed, 0 = untouched, -1 = after the disturbance (not used)."""
+    1 = disturbed, 0 = untouched, -1 = after the disturbance (not used). groups: number of the group of every feature."""
     n, length, f = x.shape
     rand = lambda *s: torch.rand(*s, generator=gen, device=x.device)
     span = torch.exp(rand(n, 1) * torch.log(torch.tensor(float(cfg["longest"] + 1)))).long().clamp(1, cfg["longest"])
@@ -18,6 +18,9 @@ def disturb(x, donors, gen, cfg):
     end = (start + span).clamp(max=length)
     inside, place = (at >= start) & (at < end), at - start
     some = rand(n, f).argsort(dim=1).argsort(dim=1) < 1 + (rand(n, 1) * f).long()              # a random set of 1 to all features
+    if groups is not None:                                                                    # whole groups of features instead of single ones
+        g = int(groups.max()) + 1
+        some = (rand(n, g).argsort(dim=1).argsort(dim=1) < 1 + (rand(n, 1) * g).long())[:, groups]
     kind = (rand(n) * len(KINDS)).long()[:, None, None]
 
     pasted = donors.gather(1, place.clamp(0, length - 1)[:, :, None].expand(-1, -1, f))        # minutes of another day

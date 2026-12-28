@@ -8,6 +8,7 @@ Every second is judged once from the side of the bids and once from the side of 
 """
 import logging
 import multiprocessing
+import os
 import shutil
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -27,27 +28,42 @@ from c03.orderbook import build, features
 from c03.orderbook.plant import DAY, PATTERNS, plant_day
 
 log = logging.getLogger("c03.orderbook")
+CHOICE = "orderbook_choice.json"
 LEARNED = ("xgboost", "known", "unknown", "scan")
 
 
+def arm():
+    """The arm of protocol L2, section 8: named in the settings, or the one that `orderbook choose` kept; None = the detector of round 2."""
+    c = config.load("orderbook_detector")
+    if c["arm"] or not c["repair"] or not (os.environ.get("C03_DATA_DIR") or os.environ.get("C03_MODELS_DIR")):
+        return c["arm"]
+    return read_json(paths.models_dir(), CHOICE)["arm"] if (paths.models_dir() / CHOICE).exists() else None
+
+
 def cfg():
-    return config.load("orderbook_detector")
+    c, a = config.load("orderbook_detector"), arm()
+    if a:
+        c["sequence_transformer"] |= c["arms"][a]
+    return c
 
 
-def settings():
-    book = config.load("orderbook")
-    own = {k: v for k, v in cfg().items() if k not in ("status", "candidates", "evaluation") and (k != "repair" or v)}
+def settings(of_round=False):
+    """of_round: of the models all arms share (XGBoost and the scan of round 2)."""
+    book, c, a = config.load("orderbook"), config.load("orderbook_detector") if of_round else cfg(), None if of_round else arm()
+    own = {k: v for k, v in c.items() if k not in ("status", "candidates", "evaluation", "arm", "arms", "arm_rule") and (k != "repair" or v)}
+    if a:
+        own["arm"] = {"name": a, "seeds": c["arm_rule"]["seeds"]}
     return sha256_config({"days": build.settings(), "quality": book["quality"], "plant": book["plant"], "detector": own, "scan": config.load("scan"), "xgboost": config.load("models")["xgboost"]})
 
 
-def place():
-    """Every repair round has its own folder, so the results before it stay."""
-    r = cfg()["repair"]
-    return paths.models_dir() / (f"orderbook_repair{r['round']}" if r else "orderbook")
+def place(of_round=False):
+    """Every repair round and every arm has its own folder, so the results before it stay."""
+    r, a = cfg()["repair"], None if of_round else arm()
+    return paths.models_dir() / ((f"orderbook_repair{r['round']}" if r else "orderbook") + (f"_{a}" if a else ""))
 
 
 def folder(name, seed=0, left_out=None):
-    return place() / (f"without_{left_out}" if left_out else "main") / f"{name}_s{seed}"
+    return place(of_round=name != "transformer") / (f"without_{left_out}" if left_out else "main") / f"{name}_s{seed}"
 
 
 def span():
@@ -63,7 +79,7 @@ def pairs(x):
 
 
 def ready(f):
-    return (f / "manifest.json").exists() and read_json(f, "manifest.json")["settings"] == settings()
+    return (f / "manifest.json").exists() and read_json(f, "manifest.json")["settings"] == settings(of_round=not f.name.startswith("transformer"))
 
 
 def look_back(x):
@@ -194,21 +210,29 @@ def fit(name, data, seed, left_out):
     if name == "scan":
         return Scan().fit(data.z(data.seq["scan"]))
     x, pools, label = data.stretches(left_out)
-    return SequenceTransformer().fit_sequences(x, pools, label, np.ones(len(x), np.float32), seed, cfg=cfg()["sequence_transformer"])
+    return SequenceTransformer().fit_sequences(x, pools, label, np.ones(len(x), np.float32), seed, cfg=cfg()["sequence_transformer"], groups=groups())
+
+
+def groups():
+    """Group of every input number of a step (arm `mixed`): own depth, own largest level, own flow, other side, market."""
+    kind = lambda n: 3 if n.startswith("other_") else 4 if not n.startswith("own_") else 0 if "depth" in n else 1 if "largest" in n else 2
+    return np.tile([kind(n) for n in features.names()], cfg()["sequence_transformer"]["step"])
 
 
 def plan():
     """Three seeds of the full models and one model without each pattern."""
-    seeds = cfg()["seeds"]
-    return [("scan", 0, None)] + [(n, s, None) for n in ("xgboost", "transformer") for s in seeds] + [(n, 0, p) for n in ("xgboost", "transformer") for p in PATTERNS]
+    c = cfg()
+    seeds, without = c["seeds"], {"xgboost": [0], "transformer": c["arm_rule"]["seeds"] if arm() else [0]}
+    return [("scan", 0, None)] + [(n, s, None) for n in ("xgboost", "transformer") for s in seeds] + [(n, s, p) for n in ("xgboost", "transformer") for p in PATTERNS for s in without[n]]
 
 
-def cmd_train(a):
+def train_missing(data=None):
+    """Train what is not ready. data: the TRAIN days with their planted events; the same for all arms, so it is given back."""
     todo = [m for m in plan() if not ready(folder(*m))]
     log.info("%d of %d models are ready, device %s", len(plan()) - len(todo), len(plan()), torch_tools.device())
     if not todo:
-        return 0
-    data = Training()
+        return data
+    data = data or Training()
     log.info("%d TRAIN coin-days, %d planted events, %d seconds for XGBoost, %d stretches with events", len(data.days), len(np.unique(data.tab["event"])) - 1, len(data.tab["y"]), len(data.seq["x"]) // 2)
     for name, seed, left_out in todo:
         t0, f = time.time(), folder(name, seed, left_out)
@@ -216,9 +240,14 @@ def cmd_train(a):
         m = fit(name, data, seed, left_out)
         m.save(f)
         np.savez(f / "scale.npz", mean=data.mean, std=data.std)
-        write_json(f, "manifest.json", {"detector": name, "seed": seed, "left_out": left_out, "settings": settings(), "features": features.names()})
+        write_json(f, "manifest.json", {"detector": name, "seed": seed, "left_out": left_out, "settings": settings(of_round=name != "transformer"), "features": features.names()})
         note = f"{m.booster.num_boosted_rounds()} trees" if name == "xgboost" else f"loss {m.history['known'][0]} -> {m.history['known'][-1]}" if name == "transformer" else ""
         log.info("trained %s seed %d%s in %.0f s %s", name, seed, f" without {left_out}" if left_out else "", time.time() - t0, note)
+    return data
+
+
+def cmd_train(a):
+    train_missing()
     return 0
 
 
@@ -254,16 +283,17 @@ class Models:
         with np.load(folder(*members[0]) / "scale.npz") as f:
             self.mean, self.std = f["mean"], f["std"]
 
-    def score(self, x, back):
-        """{detector: one score per second}; the mean over the seeds, then the larger of both sides."""
+    def score(self, x, back=None):
+        """{detector: one score per second}; the mean over the seeds, then the larger of both sides. Without `back` only the transformer."""
         ok, out = scored(x), {}
         z = [standard(v, self.mean, self.std) for v in x]
-        trees = [np.mean([m.score(b[ok]) for m in self.trees], axis=0) for b in back]
-        out["xgboost"] = _spread(np.max(trees, axis=0), ok)
+        if back is not None:
+            trees = [np.mean([m.score(b[ok]) for m in self.trees], axis=0) for b in back]
+            out["xgboost"] = _spread(np.max(trees, axis=0), ok)
         nets = np.max([np.mean([sequence_scores(m, v) for m in self.nets], axis=0) for v in z], axis=0)
         for k, n in enumerate(("known", "unknown")):
             out[n] = np.where(ok, nets[:, k], np.nan)
-        if self.scan:
+        if self.scan and back is not None:
             ends, sides = np.flatnonzero(ok), []
             for v in z:
                 windows = np.lib.stride_tricks.sliding_window_view(v, self.scan.minutes, axis=0).transpose(0, 2, 1)
@@ -278,11 +308,11 @@ def _spread(values, ok):
     return out
 
 
-def score_table(models, table):
-    """All detectors, all rules and the detectors without one pattern for one day."""
+def score_table(models, table, known=None):
+    """All detectors, all rules and the detectors without one pattern for one day. known: stored scores of round 2; then only the transformer is new."""
     x, rules = features.views(table)
-    ok, back = scored(x), [look_back(v) for v in x]
-    out = {n: np.where(ok, r.max(axis=0), np.nan) for n, r in rules.items()}
+    ok, back = scored(x), None if known else [look_back(v) for v in x]
+    out = dict(known) if known else {n: np.where(ok, r.max(axis=0), np.nan) for n, r in rules.items()}
     for left_out, m in models.items():
         out |= {f"{n}|{left_out}" if left_out else n: s for n, s in m.score(x, back).items()}
     return {n: s.astype(np.float32) for n, s in out.items()}

@@ -45,10 +45,15 @@ class Days:
             if other:
                 events_b.append(other[1])
             if not file.exists():
+                shared = {}                                                              # an arm takes XGBoost, scan and rules from the stored scores of round 2
+                stored = detector.place(of_round=True) / place.name / f"{symbol}_{date}_{detector.settings(of_round=True)[:12]}.npz"
+                if detector.arm() and stored.exists():
+                    with np.load(stored) as f:
+                        shared = {v: {n[len(v) + 1:]: f[n] for n in f.files if n.startswith(v + "/")} for v in ("clean", "planted", "other")}
                 models = models or {p: detector.Models(p) for p in (None, *PATTERNS)}
-                scores = {f"{v}/{n}": s for v, t in (("clean", table), ("planted", changed)) for n, s in detector.score_table(models, t).items()}
+                scores = {f"{v}/{n}": s for v, t in (("clean", table), ("planted", changed)) for n, s in detector.score_table(models, t, shared.get(v)).items()}
                 if other:
-                    scores |= {f"other/{n}": s for n, s in detector.score_table({None: models[None]}, other[0]).items()}
+                    scores |= {f"other/{n}": s for n, s in detector.score_table({None: models[None]}, other[0], shared.get("other")).items()}
                 part = file.with_suffix(".part")
                 with open(part, "wb") as f:
                     np.savez(f, **scores)
@@ -247,11 +252,13 @@ def markdown(frozen, test):
 def cmd_pack(a):
     """Results and models only; no order-book data, which must not be passed on."""
     out = paths.data_dir() / f"{folder().name.replace('orderbook', 'orderbook_l2')}.zip"
-    files = sorted(folder().glob("*.json")) + sorted(f for d in ("main", *(f"without_{p}" for p in PATTERNS)) for f in (folder() / d).rglob("*") if f.is_file())
+    places = sorted({folder(), detector.place(of_round=True)})                      # an arm shares XGBoost and the scan with round 2
+    files = [f for p in places for f in sorted(p.glob("*.json")) + sorted(f for d in ("main", *(f"without_{x}" for x in PATTERNS)) for f in (p / d).rglob("*") if f.is_file())]
+    files += [f for f in [paths.models_dir() / detector.CHOICE] if f.exists()]
     if not files:
         raise FileNotFoundError("no order-book models yet: run `orderbook train`")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
-            z.write(f, f"models/{folder().name}/{f.relative_to(folder()).as_posix()}")
+            z.write(f, f"models/{f.relative_to(paths.models_dir()).as_posix()}")
     print(f"packed {len(files)} files, {out.stat().st_size / 1e6:.0f} MB: {out}")
     return 0

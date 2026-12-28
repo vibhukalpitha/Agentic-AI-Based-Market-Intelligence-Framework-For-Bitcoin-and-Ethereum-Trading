@@ -39,3 +39,13 @@ def test_the_network_looks_back_only():
     later[:, 60:] = 5
     with torch.no_grad():
         torch.testing.assert_close(net(x)[:, :60], net(later)[:, :60])
+
+
+def test_whole_groups_are_disturbed_together():
+    from c03.common import config
+    from c03.models.disturb import disturb
+    gen, groups = torch.Generator().manual_seed(0), torch.tensor([0, 0, 1, 1, 2, 2])
+    x, donors = torch.randn(200, 96, 6, generator=gen), torch.randn(200, 96, 6, generator=gen)
+    out, label = disturb(x, donors, gen, config.load("unseen")["sequence_transformer"]["disturb"], groups)
+    changed = ((out != x) & (label == 1)[:, :, None]).any(dim=1)
+    assert (changed[:, ::2] == changed[:, 1::2]).float().mean() > 0.98 and not changed.all()

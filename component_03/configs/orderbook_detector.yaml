@@ -33,6 +33,12 @@ evaluation:
 repair:                                        # repair round 2 (protocol L2, section 7), fixed 2026-12-28 before it was trained: planting leaves the message count alone; null = before any repair
   round: 2
   version_b: {ramp_seconds: [1, 5], unrest: 0.2, follow_seconds: [5, 15], trades: 3, max_loss: 0.1}      # another way to plant, never used in training
+arm: null                                      # improvement round (protocol L2, section 8); null = the arm that `orderbook choose` kept, or round 2
+arms:                                          # changes of the transformer; fixed 2026-12-28 before any arm was trained
+  base: {}
+  big: {width: 128, layers: 4, steps: 4000}
+  mixed: {width: 128, layers: 4, steps: 4000, mix: {share: 0.5, most: 2}}
+arm_rule: {seeds: [0, 1, 2], min_gain: 0.02}   # seeds of the models without one pattern
 candidates:                                    # channels of detectors, joined as in protocol S4
   XGB: [[xgboost]]
   SEQ: [[known]]

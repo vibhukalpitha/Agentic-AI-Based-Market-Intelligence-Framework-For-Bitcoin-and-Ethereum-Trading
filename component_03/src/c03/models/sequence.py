@@ -62,11 +62,12 @@ class SequenceTransformer(Detector):
         self.shape, self.minutes = shape, shape.get("minutes")
         self.net = Net(**shape) if shape else None
 
-    def fit_sequences(self, x, pools, label, weight, seed, steps=None, cfg=None):
+    def fit_sequences(self, x, pools, label, weight, seed, steps=None, cfg=None, groups=None):
         """x: [rows, features] without gaps; label per row: 1 event, 0 normal, -1 not used; weight per row.
         pools: {name: newest rows [n] or all rows [n, minutes]}: `normal` (both jobs; also disturbed), `events` and `small_coins` (job `known` only).
         steps: go on from the present weights for so many steps (protocol M4); None: start new.
-        cfg: shape and training plan; None: the one of protocol M2."""
+        cfg: shape and training plan; None: the one of protocol M2.
+        groups: number of the group of every feature, for a plan with `mix`: some groups of a stretch then come from another normal stretch (protocol L2, section 8)."""
         cfg, dev = cfg or config.load("unseen")["sequence_transformer"], torch_tools.device()
         torch.manual_seed(seed)
         if steps is None:
@@ -87,12 +88,24 @@ class SequenceTransformer(Detector):
             each = nn.functional.binary_cross_entropy_with_logits(logit, y.clamp(min=0), reduction="none") * w
             return (each * (y >= 0)).sum() / (y >= 0).sum()
 
+        mix = cfg.get("mix")
+        groups = torch.as_tensor(groups, device=dev) if mix else None
+
+        def mixed(v):
+            """The same treatment for planted and normal stretches, so that a mixture itself says nothing."""
+            if not mix:
+                return v
+            order = torch.rand(len(v), int(groups.max()) + 1, generator=gen, device=dev).argsort(dim=1).argsort(dim=1)
+            many = torch.randint(1, mix["most"] + 1, (len(v), 1), generator=gen, device=dev) * (torch.rand(len(v), 1, generator=gen, device=dev) < mix["share"])
+            other = x[pools["normal"][torch.randint(len(pools["normal"]), (len(v),), generator=gen, device=dev)].long()]
+            return torch.where((order < many)[:, groups][:, None], other, v)
+
         losses = []
         for _ in range(steps or cfg["steps"]):
             normal = x[draw("normal")]
-            changed, unusual = disturb(normal, x[draw("normal")], gen, cfg["disturb"])
+            changed, unusual = disturb(normal, x[draw("normal")], gen, cfg["disturb"], groups)
             shown = torch.cat([draw(n) for n in pools if n != "normal"])
-            out = net(squash(torch.cat([normal, changed, x[shown]])))
+            out = net(squash(torch.cat([mixed(normal), changed, mixed(x[shown])])))
             n, zero = len(normal), torch.zeros_like(unusual)
             unknown = mean_loss(out[:2 * n, :, 1], torch.cat([zero, unusual]))
             known = mean_loss(torch.cat([out[:n, :, 0], out[2 * n:, :, 0]]), torch.cat([zero, label[shown]]), torch.cat([zero + 1, weight[shown]]))

@@ -24,6 +24,7 @@
 | The market changes. How do the models keep up? | `src/c03/models/refresh.py`, `src/c03/scoring/refreshed.py`, `protocols/M4_refresh.md` | `test_refresh_never_sees_its_own_days` |
 | Does it work on data nobody looked at, and on a pattern nobody was shown? | `src/c03/scoring/opened.py`, `configs/fake_breakout.yaml`, `protocols/T1_test.md` | `test_test_with_the_models_of_its_months_on_another_machine`, `test_fake_breakout_breaks_the_last_hour_and_comes_back` |
 | Do the models see the pattern, or only that something was planted? | `src/c03/scoring/placebo.py`, `src/c03/orderbook/check.py`, protocols T1 section 5 and L2 sections 5 to 7 | `test_the_placebo_check_scores_like_the_history_and_closes_test`, `test_planting_nothing_leaves_no_trace`, `test_version_b_plants_the_same_patterns_in_another_way` |
+| Where do the pictures of the report come from, and can they show a closed TEST? | `src/c03/figures.py` | `test_closed_results_are_not_drawn`, `test_a_day_shows_the_same_states_as_the_score` |
 | What does the T-GNN do without an order book? | `src/c03/models/graph.py`, `protocols/M3_graph.md` | `test_graph_looks_back_only_and_the_short_way_is_equal`, `test_every_feature_has_few_neighbours_and_no_edges_means_no_messages` |
 | How does a broken relation between features show? | `src/c03/models/comovement.py` | `test_comovement_sees_a_broken_relation_and_not_a_larger_move` |
 | What happens when scoring is stopped halfway? | `src/c03/scoring/saved.py` | `test_a_stopped_run_goes_on_and_both_outputs_need_one_pass` |
@@ -37,6 +38,7 @@
 | What does spoofing look like for the models, and what do they compare it with? | `src/c03/orderbook/plant.py`, `features.py` | `test_every_rule_reacts_to_its_pattern`, `test_features_look_back_only` |
 | How are the order-book detectors trained, and how do we know a left-out pattern is unseen? | `src/c03/orderbook/detector.py` | `test_a_left_out_pattern_leaves_no_trace` |
 | How was the order-book detector chosen, and was its TEST opened only once? | `src/c03/orderbook/result.py`, `protocols/L2_orderbook.md` section 4 | `test_tune_freezes_and_test_is_opened_once` |
+| What was tried to find order-book patterns nobody showed? | `src/c03/orderbook/arms.py`, `src/c03/models/sequence.py` `mixed`, protocol L2 section 8 | `test_arms_are_compared_without_opening_test`, `test_whole_groups_are_disturbed_together` |
 | How were the order-book days chosen? | `src/c03/orderbook/build.py` `plan` | `test_plan_is_fixed_and_covers_all_splits` |
 | How does the work move to another machine without opening TEST? | `src/c03/data/move.py` | `test_the_work_moves_to_another_machine_and_back` |
 | Why a transformer and not only XGBoost? | `protocols/M2_unseen.md`, `xgboost_disturbed` in `unseen.py` | |

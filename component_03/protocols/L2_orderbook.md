@@ -105,6 +105,22 @@ Only O1 and O2 are affected, and how often they are found hardly depends on the 
 4. Everything else stays: days, split, patterns, sizes, features, candidates, the way to choose, H-O1, H-O2, and the placebo rule (at most chance + 0.05 at size 0.02). All models are trained again, results go to `models/orderbook_repair2`.
 5. If the placebo check fails again, the detector is reported as failed and TEST stays closed until a new round is written.
 
+## 8. Improvement round (written 2026-12-28, after the TUNE table of round 2 and before anything of this section was run; TEST is closed)
+Round 2 passed the placebo check with honest but modest numbers: 0.642 for shown patterns and only **0.079 for patterns left out of training**. Finding patterns nobody showed is a main aim of this work.
+Two reasons are suspected. The transformer was kept small so that it could train without a GPU. And when a pattern is left out, a model learns the exact mix of numbers of the shown ones: without O1 it finds 7.5% of O1, although O2 is alike.
+
+| Arm (`configs/orderbook_detector.yaml`, `arms`) | What is different |
+|---|---|
+| `base` | the transformer of round 2, but three seeds instead of one for every left-out pattern, so that all arms are compared in the same way |
+| `big` | twice the width, four layers instead of two, twice the training steps |
+| `mixed` | `big`, and in half of all training stretches, planted and normal alike, one or two of five groups of numbers (own depth, own largest level, own flow, other side, market) come from another normal stretch. No single group is enough any more. The generic disturbances also change whole groups. |
+
+- XGBoost, the scan and the rules stay as they are; their stored scores are used again. Days, planting, patterns and sizes do not change.
+- For every arm the six candidates are compared on TUNE as before (mean of shown and left out).
+- **Rule:** the arm with the highest mean replaces round 2 if it is at least 0.02 above `base`. Otherwise round 2 stays as it is frozen.
+- The checks of section 5 run again for the new arm. If its placebo check fails, round 2 stays. No other arm is tried after that.
+- TUNE has now been used several times, so its numbers are optimistic. TEST decides, once. This is the last round before TEST.
+
 ## Result
 **TUNE (2026-12-27, settings 44e57379ea62, 20 coin-days, 240 planted events, 2 false episodes per coin-day; TEST closed)**
 
@@ -149,4 +165,32 @@ SEQ against XGBoost: +0.167, 95% interval +0.138 to +0.196.
 
 The limit was chance + 0.05. The numbers of the TUNE table above therefore cannot be used as they are.
 SEQ_U: shown 0.879, left out 0.338, mean 0.608. That is below SEQ (0.646), so SEQ stayed.
-The diagnosis (2026-12-28) found the cause; see section 7. Repair round 1 was stopped without a result. Repair round 2 has not run yet.
+The diagnosis (2026-12-28) found the cause; see section 7. Repair round 1 was stopped without a result.
+
+**Repair round 2 (2026-12-28, code bee7575, settings 8bc284113646, TUNE, 240 planted events; TEST closed): the placebo check passed.**
+
+| Planted size | Found | By chance | O1 | O2 | O3 |
+|---|---|---|---|---|---|
+| 0.02 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| 0.2 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| 0.5 | 0.158 | 0.000 | 0.000 | 0.000 | 0.475 |
+
+| Candidate | Shown | Left out | Mean |
+|---|---|---|---|
+| XGB | 0.446 | 0.037 | 0.242 |
+| **SEQ (chosen)** | 0.642 | 0.079 | 0.360 |
+| BOTH | 0.562 | 0.054 | 0.308 |
+| BOTH_U | 0.475 | 0.079 | 0.277 |
+| BOTH_US | 0.458 | 0.054 | 0.256 |
+| BOTH_S | 0.404 | 0.004 | 0.204 |
+| SEQ_U (section 5) | 0.517 | 0.083 | 0.300 |
+
+| Pattern | SEQ | XGBoost | Unknown output | SEQ, pattern left out | Best rule | SEQ, version B |
+|---|---|---|---|---|---|---|
+| O1 spoofing | 0.588 | 0.463 | 0.138 | 0.075 | 0.013 | 0.425 |
+| O2 layering | 0.625 | 0.212 | 0.125 | 0.062 | 0.013 | 0.487 |
+| O3 liquidity pull | 0.713 | 0.662 | 0.200 | 0.100 | 0.013 | 0.812 |
+
+- SEQ: 95% interval 0.55 to 0.73; +0.196 [+0.133, +0.254] against XGBoost. Small events are often missed (O1 0.148, O2 0.259, O3 0.333 in the lowest third of sizes).
+- Version B: 0.575 against 0.642 for version A, inside the limit of H-O3. XGBoost finds as many of version B (0.575).
+- H-O1, H-O2 and H-O3 would pass on TUNE. H-O2 passes only because the rules find almost nothing at this budget; the interval for O2 includes 0. **Left-out patterns are not really found.**

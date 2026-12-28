@@ -59,6 +59,9 @@ def main(argv=None):
         if argv[:1] == ["orderbook"]:
             from c03.orderbook import build
             return build.main(argv[1:])
+        if argv[:1] == ["figures"]:
+            from c03 import figures
+            return figures.main(argv[1:])
         if argv[:1] == ["impact"]:
             from c03.impact import run
             return run.main(argv[1:])
@@ -81,9 +84,10 @@ def main(argv=None):
         sub.add_parser("models", help="train and compare the detectors (protocol M1): train, pumps, report, oof, pack")
         sub.add_parser("score", help="fused score and Integrity Score (protocol S4): dev, test, report, pack")
         sub.add_parser("move", help="take the scoring work to another machine and back: pack, unpack, results, merge")
-        sub.add_parser("orderbook", help="rebuilt order books, one row per second (protocol L2): plan, days, verify, train, tune, check, diagnose, test, pack")
+        sub.add_parser("orderbook", help="rebuilt order books, one row per second (protocol L2): plan, days, verify, train, tune, check, diagnose, arms, test, pack")
         sub.add_parser("impact", help="impact of alerts and time back to usual (protocol R1): dev, test, report")
         sub.add_parser("evidence", help="explanation, evidence level and similar moments (protocol E1): dev, test, report")
+        sub.add_parser("figures", help="draw the stored results as pictures")
         sub.add_parser("publish", help="fill the database from the scored history")
         sub.add_parser("retrain", help="new model version for a month, checked against the live one before it is released (protocol M7)")
         sub.add_parser("versions", help="model versions: list, activate, rollback")

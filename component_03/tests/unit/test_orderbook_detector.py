@@ -11,7 +11,7 @@ pytest.importorskip("xgboost")
 
 from c03.common import config
 from c03.data.barstore import write_parquet_atomic
-from c03.orderbook import build, check, detector, diagnose, features, plant, rebuild, result
+from c03.orderbook import arms, build, check, detector, diagnose, features, plant, rebuild, result
 
 BINS = config.load("orderbook")["bins_bp"]
 
@@ -193,6 +193,41 @@ def test_tune_freezes_and_test_is_opened_once(world, monkeypatch, capsys):
 
 
 
+def test_arms_are_compared_without_opening_test(world, monkeypatch, capsys):
+    """Only the transformer is new in an arm; XGBoost, scan and rules are those of round 2."""
+    place, ask = detector.place(), type("Args", (), {"cpu": True})()
+    with pytest.raises(ValueError, match="already opened"):
+        arms.cmd_arms(ask)
+    (place / "result_test.json").rename(place / "away.json")                                # only for this test
+    monkeypatch.setattr(detector.torch_tools, "device", lambda: "cpu")
+    with pytest.raises(ValueError, match="GPU"):
+        arms.cmd_arms(type("Args", (), {"cpu": False})())
+    small = "{width: 8, layers: 1, steps: 3"
+    monkeypatch.setenv("C03_CFG__ORDERBOOK_DETECTOR__ARMS", "{base: {}, mixed: " + small + ", mix: {share: 0.5, most: 2}}}")
+    monkeypatch.setenv("C03_CFG__ORDERBOOK_DETECTOR__ARM_RULE__SEEDS", "[0, 1]")
+    before = (place / "frozen.json").read_bytes()
+    assert arms.cmd_arms(ask) == 0 and (place / "frozen.json").read_bytes() == before
+    r = json.loads((world / "models" / detector.CHOICE).read_text())
+    gain = r["arms"]["mixed"]["mean"] - r["arms"]["base"]["mean"]
+    assert set(r["arms"]) == {"base", "mixed"} and (r["arm"] in (None, "mixed")) and (r["arm"] is None or gain >= 0.02)
+    with arms.use("mixed"):
+        assert detector.place().name.endswith("_mixed") and not (detector.place() / "main" / "xgboost_s0").exists() and not (detector.place() / "scores_test").exists()
+        assert len(list((detector.place() / "without_O1_spoof").glob("transformer_s*"))) == 2
+        with np.load(next((detector.place() / "scores_tune").glob("*.npz"))) as new, np.load(next((place / "scores_tune").glob("*.npz"))) as old:
+            assert set(new.files) == set(old.files) and np.array_equal(new["planted/xgboost"], old["planted/xgboost"], equal_nan=True) and not np.array_equal(new["planted/known"], old["planted/known"], equal_nan=True)
+    for kept in ("mixed", None):                                                            # the kept arm is used without naming it
+        (world / "models" / detector.CHOICE).write_text(json.dumps({**r, "arm": kept}))
+        assert detector.arm() == kept and result.folder() == (place.with_name(place.name + "_mixed") if kept else place)
+    assert "TEST: still closed" in capsys.readouterr().out
+    (world / "models" / detector.CHOICE).unlink()
+
+
+def test_groups_cover_every_number():
+    g = detector.groups()
+    n = features.names()
+    assert len(g) == 2 * len(n) and set(g) == {0, 1, 2, 3, 4} and {n[k] for k in np.flatnonzero(g[: len(n)] == 1)} == {"own_largest", "own_largest_bp"}
+
+
 def test_the_failed_detector_can_still_be_diagnosed(world, monkeypatch, capsys):
     with pytest.raises(ValueError, match="before the repair"):
         diagnose.cmd_diagnose(None)
@@ -208,3 +243,5 @@ def test_the_failed_detector_can_still_be_diagnosed(world, monkeypatch, capsys):
 def test_the_repair_did_not_change_the_settings_of_the_failed_detector(monkeypatch):
     monkeypatch.setenv("C03_CFG__ORDERBOOK_DETECTOR__REPAIR", "null")
     assert result.settings()[:12] == "44e57379ea62"
+    monkeypatch.delenv("C03_CFG__ORDERBOOK_DETECTOR__REPAIR")
+    assert result.settings()[:12] == "8bc284113646"                                                          # round 2, before the arms were added

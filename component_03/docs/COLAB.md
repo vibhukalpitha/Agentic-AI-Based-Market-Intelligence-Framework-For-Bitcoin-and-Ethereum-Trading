@@ -22,7 +22,9 @@ into one cell and run it. Every file can be run again after a disconnect; finish
 | `colab/l2_train_detector.py` | protocol L2: train the order-book detectors, compare them on TUNE and freeze one, make `orderbook_l2.zip`; TEST stays closed | CPU (about 7 hours) or GPU |
 | `colab/l2_check_detector.py` | protocol L2, section 5: are the rules treated fairly, is a planted nothing found, does a second channel help; TEST stays closed | CPU |
 | `colab/l2_repair.py` | protocol L2, section 7: the detector without the trace of the planting: train, compare on TUNE, check again, make `orderbook_l2_repair2.zip`; TEST stays closed | CPU (about 5 to 7 hours, goes on after a disconnect) or GPU |
+| `colab/l2_arms.py` | protocol L2, section 8: train larger transformers, compare them on TUNE with three seeds for every left-out pattern, keep one; TEST stays closed | GPU |
 | `colab/l2_open_test.py` | protocol L2: opens the order-book TEST once | CPU (about 95 minutes) or GPU |
+| `colab/draw_figures.py` | draws the stored results as pictures into `figures/` in Drive and shows them; results that are not ready are listed as "later" | CPU |
 
 The code itself comes from GitHub, so push before running a cell. Data goes to `MyDrive/integritysense_data`.
 The laptop downloads only `bars_1m.zip`, `injected.zip` and `models_m1.zip` and `score_s4.zip`, never `bars_1s`.

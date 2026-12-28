@@ -1,4 +1,4 @@
-"""Commands: python -m c03 orderbook <plan | days | verify | train | tune | check | diagnose | test | pack>   (protocol L2)
+"""Commands: python -m c03 orderbook <plan | days | verify | train | tune | check | diagnose | arms | test | pack>   (protocol L2)
 
   plan    the chosen days
   days    download the chosen days hour by hour, rebuild the books, keep one row per second, drop the download
@@ -7,6 +7,7 @@
   tune    compare them on TUNE days, choose one and freeze it
   check   checks before TEST (section 5): rules, placebo, second channel
   diagnose  why the placebo failed before the repair (section 6)
+  arms    train larger transformers, compare them on TUNE and keep one (section 8, GPU)
   test    open TEST, once
   pack    zip the results and the chosen models for the laptop
 
@@ -219,10 +220,11 @@ def cmd_verify(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 orderbook", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["plan", "days", "verify", "train", "tune", "check", "diagnose", "test", "pack"])
+    ap.add_argument("cmd", choices=["plan", "days", "verify", "train", "tune", "check", "diagnose", "arms", "test", "pack"])
+    ap.add_argument("--cpu", action="store_true", help="arms: start without a GPU")
     a = ap.parse_args(argv)
     c03_logging.setup()
-    if a.cmd in ("train", "tune", "check", "diagnose", "test", "pack"):
-        from c03.orderbook import check, detector, diagnose, result
-        return {"train": detector.cmd_train, "tune": result.cmd_tune, "check": check.cmd_check, "diagnose": diagnose.cmd_diagnose, "test": result.cmd_test, "pack": result.cmd_pack}[a.cmd](a)
+    if a.cmd in ("train", "tune", "check", "diagnose", "arms", "test", "pack"):
+        from c03.orderbook import arms, check, detector, diagnose, result
+        return {"train": detector.cmd_train, "tune": result.cmd_tune, "check": check.cmd_check, "diagnose": diagnose.cmd_diagnose, "arms": arms.cmd_arms, "test": result.cmd_test, "pack": result.cmd_pack}[a.cmd](a)
     return {"plan": cmd_plan, "days": cmd_days, "verify": cmd_verify}[a.cmd](a)

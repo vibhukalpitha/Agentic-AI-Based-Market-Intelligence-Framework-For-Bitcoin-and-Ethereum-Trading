@@ -94,3 +94,5 @@ Asked for by the author. It runs after the score is frozen, changes nothing and 
 - All eight days are shown for both coins, whatever the score does, each beside the day one week earlier.
 - TRAIN and DEV days are scored in full with the models of the time block that never saw them (the out-of-fold models of M1), with the frozen weights and levels.
 - Shown per day: price, Integrity Score, minutes in WATCH and ALERT.
+- Note of 2026-12-28, before any of these pictures was drawn: the score now has monthly models (protocol M4) and detectors that the out-of-fold models of M1 do not cover.
+  `python -m c03 figures` therefore draws the two DEV days and, once TEST is opened, 2025-10-10, all from the stored scores. The five TRAIN days are still owed: they need models that were trained without them.
