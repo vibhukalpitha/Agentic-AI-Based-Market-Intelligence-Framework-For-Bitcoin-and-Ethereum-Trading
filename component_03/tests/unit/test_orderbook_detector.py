@@ -1,4 +1,5 @@
 import json
+import tarfile
 import zipfile
 
 import numpy as np
@@ -202,6 +203,10 @@ def test_arms_are_compared_without_opening_test(world, monkeypatch, capsys):
     monkeypatch.setattr(detector.torch_tools, "device", lambda: "cpu")
     with pytest.raises(ValueError, match="GPU"):
         arms.cmd_arms(type("Args", (), {"cpu": False})())
+    with monkeypatch.context() as m:
+        m.setenv("C03_CFG__MODELS__XGBOOST__N_ESTIMATORS", "21")
+        with pytest.raises(ValueError, match="nothing is trained"):
+            arms.cmd_arms(ask)
     small = "{width: 8, layers: 1, steps: 3"
     monkeypatch.setenv("C03_CFG__ORDERBOOK_DETECTOR__ARMS", "{base: {}, mixed: " + small + ", mix: {share: 0.5, most: 2}}}")
     monkeypatch.setenv("C03_CFG__ORDERBOOK_DETECTOR__ARM_RULE__SEEDS", "[0, 1]")
@@ -227,6 +232,23 @@ def test_arms_are_compared_without_opening_test(world, monkeypatch, capsys):
         assert detector.arm() == kept and result.folder() == (place.with_name(place.name + "_mixed") if kept else place)
     assert "TEST: still closed" in capsys.readouterr().out
     (world / "models" / detector.CHOICE).unlink()
+
+
+def test_the_order_book_work_moves_without_any_test_day(world, tmp_path, monkeypatch):
+    from c03.data import move
+    assert (detector.place() / "scores_test").exists() and move.main(["pack", "--orderbook", "--file", str(tmp_path / "work.bin")]) == 0
+    there = tmp_path / "there"
+    monkeypatch.setenv("C03_DATA_DIR", str(there))
+    monkeypatch.setenv("C03_MODELS_DIR", str(there / "models"))
+    move.unpack(tmp_path / "work.bin")
+    names = {f.relative_to(there).as_posix() for f in there.rglob("*") if f.is_file()}
+    assert {n.split("_")[-1][:10] for n in names if n.startswith("orderbook/")} == {*DAYS["TRAIN"], *DAYS["TUNE"]} and not any("scores_test" in n or "result_test" in n for n in names)
+    assert len(build.good_days("TUNE")) == 2 and all(detector.ready(detector.folder(*m)) for m in detector.plan())
+    (detector.place() / "new.json").write_text("{}")
+    (detector.place() / "scores_tune" / "new.npz").write_bytes(b"x")
+    move.results(tmp_path / "results.bin")
+    with tarfile.open(tmp_path / "results.bin") as t:
+        assert t.getnames() == [f"models/{detector.place().name}/new.json"]
 
 
 def test_groups_cover_every_number():

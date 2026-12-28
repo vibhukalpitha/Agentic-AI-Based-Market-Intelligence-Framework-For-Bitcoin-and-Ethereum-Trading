@@ -120,6 +120,7 @@ Two reasons are suspected. The transformer was kept small so that it could train
 - **Rule:** the arm with the highest mean replaces round 2 if it is at least 0.02 above `base`. Otherwise round 2 stays as it is frozen.
 - The checks of section 5 run again for the new arm. If its placebo check fails, round 2 stays. No other arm is tried after that.
 - TUNE has now been used several times, so its numbers are optimistic. TEST decides, once. This is the last round before TEST.
+- Note of 2026-12-28: the free Colab GPU ran out after arm `base` and 10 of the 12 transformers of `big`, before any arm was scored. The rest is trained on Kaggle (T4 as well) with the same settings; the finished models are taken along and not trained again. The days of TEST are not sent there.
 
 ## Result
 **TUNE (2026-12-27, settings 44e57379ea62, 20 coin-days, 240 planted events, 2 false episodes per coin-day; TEST closed)**

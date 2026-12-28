@@ -1,10 +1,11 @@
-"""Take the scoring work to another machine and back. Commands: python -m c03 move <pack | unpack | results | merge> --file FILE [--test]
+"""Take the scoring work to another machine and back. Commands: python -m c03 move <pack | unpack | results | merge> --file FILE [--test | --orderbook]
 
   pack     what `models relations`, `models scan`, `models refresh`, `score dev` and `score refresh` need, in one file
   unpack   put it into an empty data folder
   results  everything that is new since `unpack`, in one file
   merge    put the results into the first data folder
 Without --test no minute and no event of the TEST period is packed. `pack --test` adds them for protocol T1; it is refused until the score is final.
+`pack --orderbook` packs only the order-book detector and its TRAIN and TUNE days (protocol L2, section 8); no second of its TEST days leaves Drive.
 No pump of the V2 hold-out is ever packed. Paths inside the file are relative to the data folder.
 """
 import argparse
@@ -62,6 +63,28 @@ def needed_for_test():
     return sorted({f.relative_to(root) for f in files})
 
 
+def needed_for_orderbook():
+    """The TRAIN and TUNE days and the models of the order-book detector; never a day or a score of its TEST."""
+    from c03.orderbook import build, detector
+    root, last, files = paths.data_dir(), config.load("orderbook")["splits"]["TUNE"]["end"], []
+    for symbol in config.load("data")["symbols"]:
+        for days in build.plan():
+            f = next((f for f in (build.file_of(symbol, d) for d in days) if build.facts(f)), None)
+            if f and _date_of(f) <= last:
+                files.append(f)
+    if not files:
+        raise FileNotFoundError(f"no order-book days in {root / 'orderbook'}")
+    first = detector.place(of_round=True).name
+    files += [f for p in sorted(paths.models_dir().glob(f"{first}*")) for f in sorted(p.rglob("*")) if f.is_file() and f.suffix != ".part" and "scores_test" not in f.parts]
+    return [f.relative_to(root) for f in files]
+
+
+def pack_orderbook(file):
+    root, files = paths.data_dir(), needed_for_orderbook()
+    size = _write(file, [(root / f, f.as_posix()) for f in files])
+    print(f"packed {len(files)} files, {size / 1e9:.2f} GB, order-book days up to {config.load('orderbook')['splits']['TUNE']['end']}")
+
+
 def _write(file, members):
     """tar of (path on disk, name inside); finished files only get the real name."""
     file = Path(file)
@@ -117,7 +140,7 @@ def unpack(file):
 def results(file):
     root = paths.data_dir()
     before = json.loads((root / LISTING).read_text())
-    new = [n for n, s in _state(root).items() if before.get(n) != s and n.startswith(RESULT_PLACES) and not n.endswith(".part")]
+    new = [n for n, s in _state(root).items() if before.get(n) != s and n.startswith(RESULT_PLACES) and not n.endswith(".part") and not (n.startswith("models/orderbook") and "/scores_" in n)]            # these scores are large and quick to make again
     size = _write(file, [(root / n, n) for n in new])
     print(f"{len(new)} new files, {size / 1e6:.0f} MB")
 
@@ -140,6 +163,7 @@ def main(argv=None):
     ap.add_argument("cmd", choices=["pack", "unpack", "results", "merge"])
     ap.add_argument("--file", required=True)
     ap.add_argument("--test", action="store_true", help="pack: also what protocol T1 needs to open TEST")
+    ap.add_argument("--orderbook", action="store_true", help="pack: only the order-book detector with its TRAIN and TUNE days")
     a = ap.parse_args(argv)
-    {"pack": lambda f: pack(f, a.test), "unpack": unpack, "results": results, "merge": merge}[a.cmd](a.file)
+    {"pack": lambda f: pack_orderbook(f) if a.orderbook else pack(f, a.test), "unpack": unpack, "results": results, "merge": merge}[a.cmd](a.file)
     return 0

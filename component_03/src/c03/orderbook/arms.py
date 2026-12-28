@@ -34,6 +34,9 @@ def cmd_arms(a):
             raise ValueError("TEST was already opened: the detector cannot be changed any more")
     if not (detector.place(of_round=True) / "frozen.json").exists():
         raise ValueError("round 2 is not frozen yet: run `orderbook tune` first")
+    lost = [m[0] for m in detector.plan() if m[0] != "transformer" and not detector.ready(detector.folder(*m))]
+    if lost:
+        raise ValueError(f"{len(lost)} models of round 2 are missing or belong to other settings: nothing is trained, so that nothing is replaced by mistake")
     if torch_tools.device() == "cpu" and not a.cpu:
         raise ValueError("the arms are made for a GPU; without one this takes days (--cpu starts it anyway)")
     data, rows = None, {}
