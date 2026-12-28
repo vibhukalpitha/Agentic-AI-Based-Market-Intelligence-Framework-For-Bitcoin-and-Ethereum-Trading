@@ -42,19 +42,11 @@ def publish_symbol(repo, scorer, symbol):
     minute = pd.DatetimeIndex(t["ts_utc"]).as_unit("s").asi8 // 60
     version = scorer.about["version"]
     first, last = str(t["ts_utc"].iloc[0])[:10], str(t["ts_utc"].iloc[-1])[:10]
-    rows = state.minute_rows(symbol, minute, t["p"].to_numpy(), level, scorer.levels, ranks, clean_minutes(symbol, t["ts_utc"], first, last), version)
+    rows = state.minute_rows(symbol, minute, t["p"].to_numpy(), level, scorer.levels, ranks, impact.clean_minutes(symbol, t["ts_utc"], first, last), version)
     episodes = state.episode_rows(symbol, rows, version)
     add_impact(symbol, episodes, first, last)
     repo.replace_period(symbol, int(minute[0]), int(minute[-1]) + 1, rows, episodes)
     return len(rows), len(episodes)
-
-
-def clean_minutes(symbol, times, first, last):
-    root = paths.data_dir() / "barstore_v2" / "bars_1m" / symbol
-    files = [f for d in pd.date_range(first, last).strftime("%Y-%m-%d") if (f := root / d[:4] / f"{symbol}_{d}.parquet").exists()]
-    b = pd.concat([pd.read_parquet(f, columns=["ts_utc", "has_trades", "qc_flag"]) for f in files])
-    ok = pd.Series((b["has_trades"].astype(bool) & ~b["qc_flag"].astype(bool)).to_numpy(), index=pd.DatetimeIndex(b["ts_utc"]))
-    return ok[~ok.index.duplicated()].reindex(pd.DatetimeIndex(times), fill_value=False).to_numpy()
 
 
 def add_impact(symbol, episodes, first, last):

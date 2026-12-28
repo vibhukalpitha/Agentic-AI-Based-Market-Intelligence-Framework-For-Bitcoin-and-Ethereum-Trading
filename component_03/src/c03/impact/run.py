@@ -3,6 +3,7 @@
 dev freezes the baseline length; test measures the alerts of TEST once the score was opened there.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -28,11 +29,16 @@ def settings():
     return sha256_config(config.load("impact"))[:12]
 
 
+def _read_day(file, columns):
+    return pd.read_parquet(file, columns=columns) if file.exists() else None
+
+
 def read_bars(symbol, first, last):
     """Consecutive minutes from midnight of `first` to the end of `last`; missing days stay empty."""
     root = paths.data_dir() / "barstore_v2" / "bars_1m" / symbol
     days = pd.date_range(first, last).strftime("%Y-%m-%d")
-    parts = [pd.read_parquet(f, columns=COLUMNS) for d in days if (f := root / d[:4] / f"{symbol}_{d}.parquet").exists()]
+    with ThreadPoolExecutor(8) as pool:                                         # hundreds of small files; Drive answers each one slowly
+        parts = [t for t in pool.map(lambda d: _read_day(root / d[:4] / f"{symbol}_{d}.parquet", COLUMNS), days) if t is not None]
     if not parts:
         raise FileNotFoundError(f"no bars of {symbol} from {first} to {last} in {root}")
     minutes = pd.date_range(first, pd.Timestamp(last) + pd.Timedelta(days=1), freq="min", tz="UTC", inclusive="left")
@@ -41,13 +47,23 @@ def read_bars(symbol, first, last):
     return t.rename_axis("ts_utc").reset_index()
 
 
-def read_scores(symbol, first, last):
+def clean_minutes(symbol, times, first, last):
+    """True where a minute has trades and none is missing or doubled."""
+    root = paths.data_dir() / "barstore_v2" / "bars_1m" / symbol
+    with ThreadPoolExecutor(8) as pool:
+        parts = pool.map(lambda d: _read_day(root / d[:4] / f"{symbol}_{d}.parquet", ["ts_utc", "has_trades", "qc_flag"]), pd.date_range(first, last).strftime("%Y-%m-%d"))
+        b = pd.concat([t for t in parts if t is not None])
+    ok = pd.Series((b["has_trades"].astype(bool) & ~b["qc_flag"].astype(bool)).to_numpy(), index=pd.DatetimeIndex(b["ts_utc"]))
+    return ok[~ok.index.duplicated()].reindex(pd.DatetimeIndex(times), fill_value=False).to_numpy()
+
+
+def read_scores(symbol, first, last, everything=False):
     """Scored minutes of the period. The ALERT level adapts from the first minute of a file, so it is computed on the whole file."""
     levels = integrity.active()["levels"]
     for f in sorted((paths.data_dir() / "scores").glob(f"{symbol}_*.parquet")):
         start, end = f.stem.split("_")[1:]
         if start <= first and end >= last:
-            t = pd.read_parquet(f, columns=["ts_utc", "fused", "p"])
+            t = pd.read_parquet(f, columns=None if everything else ["ts_utc", "fused", "p"])
             level = integrity.level_path(t["p"].to_numpy(), levels["alert"], levels["adaptive"])
             t["state"] = integrity.states(t["p"], level, level * levels["watch"] / levels["alert"])
             date = pd.DatetimeIndex(t["ts_utc"]).strftime("%Y-%m-%d")
@@ -55,11 +71,16 @@ def read_scores(symbol, first, last):
     raise FileNotFoundError(f"no scores of {symbol} from {first} to {last}: run `python -m c03 score` first")
 
 
-def series(symbol, first, last):
-    """Series of one coin with the weeks before it, and the position of its first scored minute."""
+def bars_and_state(symbol, first, last):
+    """Minutes of one coin with the weeks before them, and the state of every minute."""
     before = (pd.Timestamp(first) - pd.Timedelta(days=config.load("impact")["usual"]["days"])).strftime("%Y-%m-%d")
     bars, scores = read_bars(symbol, before, last), read_scores(symbol, first, last)
     state = pd.Series(scores["state"].to_numpy(), index=pd.DatetimeIndex(scores["ts_utc"])).reindex(pd.DatetimeIndex(bars["ts_utc"])).fillna("NO_DATA").to_numpy(object)
+    return bars, state
+
+
+def series(symbol, first, last):
+    bars, state = bars_and_state(symbol, first, last)
     return measure.Series(bars["ts_utc"], measure.indicators(bars), state == "ALERT", state != "NO_DATA")
 
 
@@ -164,6 +185,7 @@ def censoring(alerts):
 
 
 def evaluate(split, all_series, length):
+    from c03.impact import links
     c = config.load("impact")
     horizon = c["recovery"]["horizon_minutes"]
     alerts, others = alerts_and_controls(all_series, length)
@@ -171,10 +193,13 @@ def evaluate(split, all_series, length):
     alerts["size"], alerts["level"] = size(alerts), None
     for _, g in alerts.groupby("symbol"):
         alerts.loc[g.index, "level"] = np.array(measure.impact_levels(g["size"]), object)
+    alerts = links.add_evidence(alerts, split)
     out = {"split": split, "settings": settings(), "baseline_minutes": length, "alerts": len(alerts), "with_controls": int(alerts["alert_id"].isin(others["alert_id"]).sum()),
-           "V5": placebo(all_series, length), "H-R1": effects(alerts, others), "H-R3": censoring(alerts),
+           "V5": placebo(all_series, length), "H-R1": effects(alerts, others), "H-R2": links.with_evidence(alerts), "H-R3": censoring(alerts), "H-R4": links.with_book(split, length) if split == "TEST" else None,
            "recovery": {"alerts": survival.summary(alerts["minutes"], alerts["recovered"], horizon), "controls": survival.summary(others["minutes"], others["recovered"], horizon),
-                        **{n: survival.summary(alerts[f"minutes_{n}"], alerts[f"recovered_{n}"], horizon) for n in c["indicators"]}}, "sensitivity": {}}
+                        **{n: survival.summary(alerts[f"minutes_{n}"], alerts[f"recovered_{n}"], horizon) for n in c["indicators"]}},
+           "by_impact_level": {n: survival.summary(g["minutes"], g["recovered"], horizon) for n in ("low", "medium", "high") if len(g := alerts[alerts["level"] == n])},
+           "curves": {n: [round(float(v), 4) for v in survival.curve(t["minutes"], t["recovered"], horizon)] for n, t in (("alerts", alerts), ("controls", others))}, "sensitivity": {}}
     for t in sorted({c["recovery"]["tolerance"], *c["sensitivity"]["tolerance"]}):
         for k in sorted({c["recovery"]["k_minutes"], *c["sensitivity"]["k_minutes"]}):
             a = pd.concat([table(s, n, *found_episodes(s).T, length, tolerance=t, k=k) for n, s in all_series.items() if s.alert.any()])
@@ -196,8 +221,20 @@ def markdown(r):
     for n, s in r["recovery"].items():
         share = s["share_recovered"]
         lines.append(f"| {n} | {s['median_recovery_minutes']} | {share.get('15')} | {share.get('30')} | {share.get('60')} | {s['share_censored']} |")
+    rows = [(f"impact {n}", s) for n, s in r["by_impact_level"].items()] + [(f"evidence {n}", v["recovery"]) for n, v in r["H-R2"]["by_level"].items()]
+    lines += ["", "| alerts by | number | median minutes | within 60 | censored |", "|---|---|---|---|---|", *(f"| {n} | {s['n']} | {s['median_recovery_minutes']} | {s['share_recovered'].get('60')} | {s['share_censored']} |" for n, s in rows)]
+    lines += ["", "| evidence level | alerts | median length, minutes | peak, times the usual |", "|---|---|---|---|", *(f"| {n} | {v['alerts']} | {v['median_length']:.0f} | {v['times_usual']} |" for n, v in r["H-R2"]["by_level"].items())]
     lines += ["", "| definition | median minutes | within 60 | censored |", "|---|---|---|---|", *(f"| {n} | {s['median']} | {s['within_60']} | {s['censored']} |" for n, s in r["sensitivity"].items()), ""]
+    book, e = r["H-R4"], r["H-R2"]
+    if book and book["alerts"]:
+        lines += [f"Order-book days: {book['days']} coin-days, {book['alerts']} alerts, {book['quiet_moments']} quiet moments of the same days (H-R4, only described)", "",
+                  "| indicator | peak, alerts | peak, quiet | back to usual, alerts (median minutes) | quiet | censored, alerts |", "|---|---|---|---|---|---|"]
+        for n, v in book["indicators"].items():
+            a, q = v["alerts"], v.get("quiet", {})
+            lines.append(f"| {n} | {a['peak']} | {q.get('peak')} | {a['median_recovery_minutes']} | {q.get('median_recovery_minutes')} | {a['share_censored']} |")
+        lines.append("")
     lines += [f"- V5 {'passed' if r['V5']['pass'] else 'FAILED'}", f"- H-R1 {'passed' if r['H-R1']['pass'] else 'FAILED'}",
+              f"- H-R2 {'passed' if e['pass'] else 'FAILED'}: rank correlation of evidence level and peak {e['peak']['rank_correlation']} ({e['peak']['ci95'][0]} to {e['peak']['ci95'][1]}); with the mean during the alert {e['mean']['rank_correlation']} ({e['mean']['ci95'][0]} to {e['mean']['ci95'][1]})",
               f"- H-R3 {'passed' if r['H-R3']['pass'] else 'FAILED'}: gap {r['H-R3']['gap_minutes']} minutes ({r['H-R3']['ci95'][0]} to {r['H-R3']['ci95'][1]})"]
     return "\n".join(lines) + "\n"
 

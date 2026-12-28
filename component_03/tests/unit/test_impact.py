@@ -6,7 +6,7 @@ import pytest
 
 from c03 import cli
 from c03.data import barstore
-from c03.impact import measure, run, survival
+from c03.impact import links, measure, run, survival
 
 
 def minutes(days=16, seed=0):
@@ -14,7 +14,7 @@ def minutes(days=16, seed=0):
     rng, n = np.random.default_rng(seed), days * 1440
     busy = 1 + 0.5 * np.sin(2 * np.pi * np.arange(n) / 1440)
     vol = busy * 5e-4 * np.exp(rng.normal(0, 0.15, n))
-    return pd.DataFrame({"ts_utc": pd.date_range("2024-01-01", periods=n, freq="min", tz="UTC"), "has_trades": True, "rv_1s": vol ** 2,
+    return pd.DataFrame({"ts_utc": pd.date_range("2024-01-01", periods=n, freq="min", tz="UTC"), "has_trades": True, "qc_flag": False, "rv_1s": vol ** 2,
                          "close": 60_000 * np.exp(np.cumsum(rng.choice([-1, 1], n) * vol)), "volume": busy * 10 * np.exp(rng.normal(0, 0.15, n))})
 
 
@@ -107,7 +107,7 @@ def test_commands_freeze_on_dev_and_keep_test_closed(tmp_path, monkeypatch, caps
     monkeypatch.setenv("C03_CFG__IMPACT__PLACEBO__EVENTS", "200")
     monkeypatch.setenv("C03_CFG__IMPACT__BOOTSTRAP", "50")
     (run.integrity.folder()).mkdir(parents=True)
-    (run.integrity.folder() / "frozen.json").write_text(json.dumps({"levels": {"alert": 0.002, "watch": 0.006, "adaptive": False}}))
+    (run.integrity.folder() / "frozen.json").write_text(json.dumps({"levels": {"alert": 0.002, "watch": 0.006, "adaptive": False}, "adopted": True, "chosen": "X", "candidates": {"X": {"channels": [["a", "b"]]}}}))
     (tmp_path / "scores").mkdir()
     for k, symbol in enumerate(("BTCUSDT", "ETHUSDT")):
         b, p = minutes(28, seed=k), np.full(28 * 1440, 0.5)
@@ -116,7 +116,7 @@ def test_commands_freeze_on_dev_and_keep_test_closed(tmp_path, monkeypatch, caps
             b, p[a:a + 3] = disturbed(b, a, a + 2, 20), 0.001
         for d, g in b.groupby(b["ts_utc"].dt.strftime("%Y-%m-%d")):
             barstore.write_parquet_atomic(g, barstore.paths(tmp_path / "barstore_v2", symbol, d)[0], {})
-        t = pd.DataFrame({"ts_utc": b["ts_utc"], "fused": 0.0, "p": p}).iloc[14 * 1440:]
+        t = pd.DataFrame({"ts_utc": b["ts_utc"], "fused": 0.0, "p": p, "a": np.where(p < 0.01, 3.0, 0.5), "b": 0.5}).iloc[14 * 1440:]
         t.to_parquet(tmp_path / "scores" / f"{symbol}_2024-01-15_2024-01-28.parquet", index=False)
     assert cli.main(["impact", "test"]) == 1
     assert cli.main(["impact", "dev"]) == 0
@@ -124,7 +124,47 @@ def test_commands_freeze_on_dev_and_keep_test_closed(tmp_path, monkeypatch, caps
     assert r["alerts"] == 28 and r["with_controls"] > 0 and r["H-R1"]["pass"] and r["V5"]["pass"]
     assert 18 <= r["recovery"]["alerts"]["median_recovery_minutes"] <= 21 and r["recovery"]["controls"]["median_recovery_minutes"] <= 3
     assert len(pd.read_parquet(run.events_file("DEV"))) == 28
+    assert r["H-R4"] is None and list(r["H-R2"]["by_level"]) == ["MODERATE"] and not r["H-R2"]["pass"]              # one level only: nothing to compare
+    assert r["curves"]["alerts"][-1] >= 0.9 and r["curves"]["alerts"][5] < r["curves"]["controls"][5]
     assert "| volume |" in capsys.readouterr().out
     assert cli.main(["impact", "test"]) == 1 and "TEST stays closed" in capsys.readouterr().out
     monkeypatch.setenv("C03_CFG__IMPACT__SMOOTH_MINUTES", "7")
     assert cli.main(["impact", "dev"]) == 1
+
+
+def test_more_evidence_and_larger_impact_go_together():
+    rng, n = np.random.default_rng(0), 300
+    grade, start = rng.integers(0, 3, n), pd.date_range("2025-10-01", periods=n, freq="5h", tz="UTC")
+    size = 0.4 * grade + rng.normal(0, 0.5, n)
+    t = pd.DataFrame({"start": start, "end": start + pd.Timedelta(minutes=2), "size": size, "evidence": np.array(links.evidence.LEVELS, object)[grade], "minutes": 5.0, "recovered": True, **{f"level_{m}": np.exp(size / 2) for m in ("volatility", "volume", "price_move")}})
+    r = links.with_evidence(t)
+    assert r["pass"] and r["mean"]["rank_correlation"] == r["peak"]["rank_correlation"] and list(r["by_level"]) == ["LIMITED", "MODERATE", "STRONG"] and r["by_level"]["STRONG"]["median_length"] == 3
+    assert not links.with_evidence(t.assign(evidence=rng.permutation(t["evidence"])))["pass"]
+
+
+def test_spread_and_depth_are_measured_on_order_book_days_only(tmp_path, monkeypatch):
+    from c03.orderbook import build
+    monkeypatch.setenv("C03_DATA_DIR", str(tmp_path))
+    bars, day = minutes(16, seed=5), "2024-01-16"
+    a = 15 * 1440 + 600
+    state = np.full(len(bars), "NORMAL", object)
+    state[[a, a + 1, a - 1440]] = "ALERT"                                                              # the third one is on a day without an order book
+    seconds = pd.date_range(day, periods=86400, freq="s", tz="UTC")
+    wide = (seconds >= bars["ts_utc"][a]) & (seconds < bars["ts_utc"][a] + pd.Timedelta(minutes=20))
+    near = {f"depth_{s}_{b:g}": np.where(wide, 0.5, 2.0) if b <= 10 else 99.0 for s in ("bid", "ask") for b in (0.5, 1, 2, 5, 10, 20)}
+    f = build.file_of("BTCUSDT", day)
+    f.parent.mkdir(parents=True)
+    pd.DataFrame({"ts_utc": seconds, "bid": 100_000.0 - np.where(wide, 5, 1), "ask": 100_000.0 + np.where(wide, 5, 1), **near}).to_parquet(f)
+    m = links.book_minutes("BTCUSDT", day)
+    assert len(m) == 1440 and m["depth"].iloc[0] == 20 and m["spread"].iloc[0] == pytest.approx(0.2)
+    monkeypatch.setattr(links, "book_days", lambda split: [("BTCUSDT", day)])
+    monkeypatch.setattr(run, "bars_and_state", lambda *_: (bars, state))
+    r = links.with_book("TEST", 30)
+    assert r["alerts"] == 1 and r["quiet_moments"] > 0 and r["indicators"]["depth"]["alerts"]["peak"] == 4 and r["indicators"]["spread"]["alerts"]["peak"] == 5
+    assert 17 <= r["indicators"]["depth"]["alerts"]["median_recovery_minutes"] <= 20 and r["indicators"]["depth"]["quiet"]["median_recovery_minutes"] == 0
+
+
+def test_the_order_book_test_days_stay_closed(monkeypatch):
+    from c03.orderbook import build
+    monkeypatch.setattr(build, "good_days", lambda part: [("BTCUSDT", {"TRAIN": "2025-07-03", "TUNE": "2026-06-05", "TEST": "2026-08-10"}[part])])
+    assert links.book_days("TEST") == [("BTCUSDT", "2026-06-05")]

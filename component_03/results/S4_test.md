@@ -45,7 +45,19 @@ Recall at 2 false episodes per symbol-day. This table is final; nothing is chang
 - The score finds a pattern that no model was ever shown (F8) as well as the shown ones. F8 shares parts with F1 and F4 (protocol T1, section 2); models trained without F1 still find 0.91 and without F4 0.92.
 - Families left out of training: F1, F2 and F4 stay above 0.8, F3 falls to 0.58, F5 and F6 to about a third. For F4 a simple rule is slightly better (0.85 against 0.83).
 - On version A the known-pattern output of the transformer alone is higher than the fused score (0.931 against 0.887). On version B, planted in another way, it falls to 0.831 while the fused score reaches 0.912. No candidate is exchanged after TEST.
-- **H-S7 failed:** in 9 of 28 symbol-months the number of alerts left the allowed range. Over all months together it is inside (1.22, H-S6). The total above 1 points to too many alerts rather than too few,
-  but the single months are only in `result_test.json`; `c03 figures` lists them with their direction.
+- **H-S7 failed:** in 9 of 28 symbol-months the number of alerts left the allowed range. Over all months together it is inside (1.22, H-S6). All nine have too many alerts, none too few:
+  BTC 2025-12 1.38, 2026-02 1.37, 2026-03 1.79, 2026-07 1.71, 2026-09 1.72, 2026-11 1.61; ETH 2025-11 1.34, 2026-06 1.40, 2026-07 1.44.
   The level was fixed on CAL and is not changed now. The live service has to watch the monthly number of alerts.
 - All events are planted into real days. The numbers say how well planted patterns are found, not how much real manipulation there is. Real pumps from 2020 onward follow in S6.
+
+## Three known market events (illustration, no labels, no verdict)
+ALERT minutes of the day, and of the same weekday one week before. These are events, not proven manipulation.
+
+| Day | Event | BTC | ETH |
+|---|---|---|---|
+| 2024-08-05 (DEV) | worldwide sell-off | 0 (before: 2) | 21 (before: 7) |
+| 2025-02-21 (DEV) | theft at the Bybit exchange | 1 (before: 3) | 5 (before: 0) |
+| 2025-10-10 (TEST) | record wave of liquidations | 39 (before: 4) | 59 (before: 6) |
+
+- The picture is mixed. On 2025-10-10 both coins are in ALERT during the crash. On 2024-08-05 only ETH is; BTC falls by about 15% and reaches only WATCH. On 2025-02-21 the alerts are in the morning, none during the fall in the afternoon.
+- Why BTC stays above the ALERT level on 2024-08-05 has not been checked. `c03 figures` now prints the largest rank of every detector on these days, so that it can be.

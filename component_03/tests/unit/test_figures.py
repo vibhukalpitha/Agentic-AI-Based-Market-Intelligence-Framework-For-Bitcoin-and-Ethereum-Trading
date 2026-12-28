@@ -30,7 +30,7 @@ def stored(tmp_path, monkeypatch):
     monkeypatch.setenv("C03_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(figures, "EVENTS", {DAY: "worldwide sell-off", "2025-10-10": "record wave of liquidations"})
     write = lambda folder, name, x: (folder.mkdir(parents=True, exist_ok=True), (folder / name).write_text(json.dumps(x)))
-    candidates = {"SEQ4": {"seen": 0.9, "unseen": 0.5}, "SEQ4A": {"seen": 0.95, "unseen": 0.6}}
+    candidates = {"SEQ4": {"seen": 0.9, "unseen": 0.5}, "SEQ4A": {"seen": 0.95, "unseen": 0.6, "channels": [["scan"]]}}
     write(integrity.folder(), "frozen.json", {"candidates": candidates})
     write(integrity.folder(), "refresh.json", {"candidates": candidates, "chosen": "SEQ4A", "adopted": True, "levels": {"alert": 0.003, "watch": 0.01, "adaptive": False}})
     write(integrity.folder(), "placebo.json", {"sets": {"A02": {"strength": 0.02, "recall": 0.0, "chance": 0.0}}, "pass": True})
@@ -41,7 +41,7 @@ def stored(tmp_path, monkeypatch):
         t = pd.date_range("2024-07-29", "2024-08-05 23:59", freq="min", tz="UTC")
         p = np.full(len(t), 0.5)
         p[-100:-90], p[-90:-70], p[0] = 0.001, 0.005, np.nan
-        pd.DataFrame({"ts_utc": t, "p": p}).to_parquet(tmp_path / "scores" / f"{symbol}_2024-07-29_2024-08-05.parquet")
+        pd.DataFrame({"ts_utc": t, "p": p, "fused": -np.log10(p), "scan": 1.5}).to_parquet(tmp_path / "scores" / f"{symbol}_2024-07-29_2024-08-05.parquet")
         for d in ("2024-07-29", DAY):
             f = Path(barstore.paths(str(tmp_path / "barstore_v2"), symbol, d)[0])
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -54,16 +54,23 @@ def test_closed_results_are_not_drawn(stored, capsys):
     drawn = {f.stem for f in (stored / "figures").glob("*.png")}
     assert drawn == {"dev_refresh", "dev_placebo", f"event_{DAY}"}                                   # nothing of TEST, nothing of the order book
     out = capsys.readouterr().out
+    assert f"{DAY} BTCUSDT: fused 3.00 (reached by 0 minutes of the week before, smallest p 0.00100); scan 1.5" in out
+    assert "impact_size: `impact test` has not run" in out
     assert "event_2025-10-10: TEST is not opened yet" in out and "order_book: the order-book detector has not passed" in out
 
 
 def test_everything_is_drawn_when_it_is_there(stored, monkeypatch, capsys):
     monkeypatch.setattr(figures, "EVENTS", {DAY: "worldwide sell-off"})
     (integrity.folder() / "result_test.json").write_text(json.dumps(result()))
+    curve = np.linspace(0, 1, 121).tolist()
+    impact = {"H-R1": {"indicators": {n: {"times_larger": 3.0, "ci95": [1.0, 1.2], "n": 9} for n in ("volatility", "volume", "price_move")}}, "curves": {"alerts": curve, "controls": curve},
+              "recovery": {"alerts": {"median_recovery_minutes": 12}, "controls": {"median_recovery_minutes": None}}}
+    (stored / "models" / "impact").mkdir()
+    (stored / "models" / "impact" / "result_test.json").write_text(json.dumps(impact))
     f = detector.place() / "frozen.json"
     f.write_text(f.read_text().replace('"pass": false', '"pass": true'))
     assert cli.main(["figures"]) == 0 and "later" not in capsys.readouterr().out
-    assert len(list((stored / "figures").glob("*.png"))) == 8
+    assert len(list((stored / "figures").glob("*.png"))) == 10
     (stored / "scores" / "ETHUSDT_2024-07-29_2024-08-05.parquet").unlink()
     assert cli.main(["figures"]) == 2 and "MISSING" in capsys.readouterr().out
 

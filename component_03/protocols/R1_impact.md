@@ -30,6 +30,15 @@ Sensitivity: tolerance 10% and 30%, 1 and 5 minutes. DEV fixes the baseline leng
 | H-R3 | leaving out censored cases makes recovery look too fast | Kaplan-Meier median minus the median of the uncensored cases above 0, 95% interval over days |
 | H-R4 | price-based indicators recover before spread and depth | only described, few days |
 
+## Additions of 2026-12-28, before the code ran on any real alert
+The code for H-R2 and H-R4 was still missing. How they are measured (`src/c03/impact/links.py`):
+- **H-R2:** evidence level as in protocol E1 part B, from the stored scores: the highest level among the ALERT minutes of the alert, as the live service shows it. Impact = mean log peak. Spearman's rank correlation, 95% interval over days.
+  A long alert has more chances for a high level and for a high peak. Therefore the same correlation is shown with the mean ratio during the alert, and the median length per level. These two do not decide.
+  "Rare" and "models agree" come from the same score that raises the alert, so a positive result means that the level is useful for ordering alerts, not that it is independent proof.
+- **H-R4:** good order-book days of protocol L2 that lie inside TEST, only from its TRAIN and TUNE parts; the days of the order-book TEST stay closed. Spread = middle value of a minute, in basis points; depth = what waits within 10 basis points on both sides.
+  The days are single days, so spread and depth have no factor for the hour. Beside the alerts: random quiet moments of the same days, five per alert. Nothing is judged outside these days; an alert whose recovery runs past the end of the day is censored. No verdict.
+- Also shown: recovery curves of alerts and controls, recovery by impact level and by evidence level.
+
 **Limits:** the score reacts to volume and price itself, so part of H-R1 is there by construction; the size and the time back to usual are the results, not the fact that alerts are loud. An association is no cause. Volume may contain wash trades.
 
 ## Result

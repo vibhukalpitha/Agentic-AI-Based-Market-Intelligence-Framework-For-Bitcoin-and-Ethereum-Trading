@@ -20,7 +20,8 @@ WATCH, ALERT = "#f2a600", "#d03b3b"
 LABEL = {"fused": "Integrity Score (fused)", "without_refresh": "Fused, no monthly refresh", "sequence_known": "Transformer, known patterns", "sequence_unknown": "Transformer, unknown patterns", "xgboost": "XGBoost",
          "autoencoder": "Autoencoder", "comovement": "Co-movement", "feature_graph": "T-GNN", "max_z": "Rule: largest z", "price_only": "Rule: price only", "one_liner": "Rule: one line", "isolation_forest": "Isolation forest",
          "F1_pump_dump": "Pump and dump", "F2_wash": "Wash trading", "F3_rush_burst": "Rush burst", "F4_sweep": "Sweep", "F5_contextual": "Contextual", "F6_drift": "Drift",
-         "O1_spoof": "Spoofing", "O2_layer": "Layering", "O3_pull": "Liquidity pull"}
+         "O1_spoof": "Spoofing", "O2_layer": "Layering", "O3_pull": "Liquidity pull",
+         "volatility": "Volatility", "volume": "Volume", "price_move": "Price move"}
 EVENTS = {"2024-08-05": "worldwide sell-off", "2025-02-21": "theft at the Bybit exchange", "2025-10-10": "record wave of liquidations"}       # protocol S4, "Illustration"; the five TRAIN days need models of their own
 AT_BUDGET = "Events found at 2 false alerts per coin and day"
 
@@ -165,6 +166,39 @@ def order_book(frozen, test):
     return fig
 
 
+# ------------------------------------------------------------------ impact and recovery (protocol R1)
+def impact_size(r):
+    """How much larger is the peak of an alert than that of its quiet moments?"""
+    x = r["H-R1"]["indicators"]
+    fig, axes = canvas(size=(7.5, 2.6))
+    ax, names = axes[0, 0], list(x)[::-1]
+    for y, n in enumerate(names):
+        low, high = np.exp(x[n]["ci95"])
+        ax.plot([low, high], [y, y], color=BLUE, lw=2, solid_capstyle="round")
+        ax.plot(x[n]["times_larger"], y, "o", color=BLUE, ms=8, mec="white", mew=1.5)
+        ax.annotate(f"{x[n]['times_larger']:.2f} times", (x[n]["times_larger"], y), (0, 8), textcoords="offset points", ha="center", fontsize=8)
+    ax.axvline(1, color=SOFT, lw=1)
+    ax.set(ylim=(-0.5, len(names) - 0.3), xlim=(0, None), xlabel="Peak around the alert, compared with a quiet moment of the same hour (1 = no difference)")
+    ax.set_yticks(range(len(names)), [name(n) for n in names])
+    ax.grid(axis="y", visible=False)
+    heading(fig, "The market moves more around an alert", f"{r['H-R1']['indicators'][names[0]]['n']} alerts on real days of the final test. Dot = mean, line = 95% interval.")
+    return fig
+
+
+def impact_recovery(r):
+    """Kaplan-Meier curves: share of markets that are back to usual."""
+    fig, axes = canvas(size=(7.5, 3.8))
+    ax = axes[0, 0]
+    for n, colour, label in (("controls", OTHER, "Quiet moments of the same hour"), ("alerts", BLUE, "Alerts")):
+        v, m = r["curves"][n], r["recovery"][n]["median_recovery_minutes"]
+        ax.step(range(len(v)), v, where="post", color=colour, lw=2, label=f"{label}: half after {m} min" if m is not None else label)
+    ax.set(xlim=(0, len(v) - 1), xlabel="Minutes after the end")
+    share_axis(ax.yaxis, ax.set_ylim)
+    ax.legend(loc="lower right")
+    heading(fig, "How long until the market is back to usual?", "Share that is calm again in volatility, volume and price move (Kaplan-Meier; a new alert or missing data is counted as open).")
+    return fig
+
+
 # ------------------------------------------------------------------ known market events
 def scored_day(symbol, date, levels):
     """Minutes of one day: move of the price since midnight in percent, Integrity Score and state."""
@@ -228,6 +262,8 @@ def plan():
     frozen, opened = stored(place, "frozen.json"), stored(place, "result_test.json")
     passed = bool(frozen and frozen.get("check", {}).get("placebo", {}).get("pass"))
     out.append(("order_book", (lambda: order_book(frozen, opened)) if passed else "the order-book detector has not passed its placebo check"))
+    impact = stored(book / "impact", "result_test.json")
+    out += [(n, (lambda draw=draw: draw(impact)) if impact else "`impact test` has not run") for n, draw in (("impact_size", impact_size), ("impact_recovery", impact_recovery))]
     s = config.load("splits")["splits"]
     for date, title in EVENTS.items():
         if date >= s["TEST"]["start"] and not test:
@@ -244,6 +280,21 @@ def months_outside(r):
     low = {m: x for m, x in r["burden"]["months"].items() if x < 0.7}
     show = lambda d: ", ".join(f"{m} {x:.2f}" for m, x in d.items()) or "none"
     return f"H-S7, alert minutes over the planned number, {len(r['burden']['months'])} symbol-months\n  too many alerts (above 1.3): {show(high)}\n  too few alerts (below 0.7): {show(low)}"
+
+
+def event_ranks(date):
+    """Text: how unusual was the most unusual minute of a known day for every detector? 3 = one of 1,000 normal minutes."""
+    lines = []
+    for symbol in config.load("data")["symbols"]:
+        t = next((pd.read_parquet(f) for f in sorted((paths.data_dir() / "scores").glob(f"{symbol}_*.parquet")) if f.stem.split("_")[1] <= date <= f.stem.split("_")[2]), None)
+        score = integrity.active()
+        if t is None or "fused" not in t or "adopted" not in score:                                     # only the refreshed score is stored as ranks
+            continue
+        day, inputs = t["ts_utc"].dt.strftime("%Y-%m-%d"), [n for c in score["candidates"][score["chosen"]].get("channels", []) for n in c]
+        here, week = t[day == date], t[(day < date) & (t["ts_utc"] >= pd.Timestamp(date, tz="UTC") - pd.Timedelta(days=7))]
+        above = int((week["fused"] >= here["fused"].max()).sum())
+        lines.append(f"{date} {symbol}: fused {here['fused'].max():.2f} (reached by {above} minutes of the week before, smallest p {here['p'].min():.5f}); " + ", ".join(f"{n} {here[n].max():.1f}" for n in inputs))
+    return "\n".join(lines)
 
 
 def cmd_figures(a):
@@ -264,6 +315,8 @@ def cmd_figures(a):
         fig.savefig(folder / f"{file}.png", dpi=200, facecolor="white")
         plt.close(fig)
         print(f"drawn   {file}.png")
+        if file.startswith("event_"):
+            print(event_ranks(file[6:]))
     if (integrity.folder() / "result_test.json").exists():
         print(months_outside(read_json(integrity.folder(), "result_test.json")))
     print(f"folder: {folder}")

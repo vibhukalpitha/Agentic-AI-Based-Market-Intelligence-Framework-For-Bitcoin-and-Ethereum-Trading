@@ -44,6 +44,7 @@
 | How does the work move to another machine without opening TEST? | `src/c03/data/move.py` | `test_the_work_moves_to_another_machine_and_back` |
 | Why a transformer and not only XGBoost? | `protocols/M2_unseen.md`, `xgboost_disturbed` in `unseen.py` | |
 | How strong is the effect of an alert, and how long until the market is back to usual? | `src/c03/impact/measure.py`, `survival.py`, `protocols/R1_impact.md` | `test_planted_recovery_time_comes_back`, `test_survival_curve_counts_censored_cases` |
+| Do alerts with more evidence have a larger impact, and what happens to spread and depth? | `src/c03/impact/links.py`, protocol R1 (H-R2, H-R4) | `test_more_evidence_and_larger_impact_go_together`, `test_spread_and_depth_are_measured_on_order_book_days_only` |
 | How do you know the measured impact is not there on quiet days too? | `impact/run.py` `placebo`, `measure.py` `controls` | `test_quiet_moments_have_no_impact_and_the_daily_pattern_is_gone` |
 | Why did the system raise this alert? | `src/c03/explain/shapley.py`, `protocols/E1_evidence.md` part A | `test_contributions_are_exact_and_add_up` |
 | How sure is an alert? | `src/c03/uncertainty/evidence.py`, E1 part B | `test_evidence_level_counts_the_checks` |
