@@ -32,6 +32,7 @@ class Day:
         self.largest = table[[f"largest_{s}" for s in SIDES]].to_numpy(float).T.copy()
         self.largest_bp = table[[f"largest_{s}_bp" for s in SIDES]].to_numpy(float).T.copy()
         self.messages = table["messages"].to_numpy(float).copy()
+        self.counts = not config.load("orderbook_detector")["repair"]          # before repair round 2 every planted order added a message: a trace of the planting
         near, p = self.bins <= cfg["plant"]["usual_within_bp"], cfg["plant"]["usual_minutes"] * 60
         self.usual = np.stack([pd.Series(d[:, near].sum(axis=1)).shift(1).rolling(p, min_periods=p // 2).median().to_numpy() for d in self.depth])
 
@@ -56,7 +57,8 @@ class Day:
         self.taken[side, t[seen], group[seen]] += np.maximum(-change[seen], 0)
         if seen[-1] and last < DAY:
             self.taken[side, last, group[-1]] += there[-1]
-        self.messages[[first, min(last, DAY - 1)]] += 1
+        if self.counts:
+            self.messages[[first, min(last, DAY - 1)]] += 1
         return last
 
     def pull(self, side, share, within_bp, first, last, back):

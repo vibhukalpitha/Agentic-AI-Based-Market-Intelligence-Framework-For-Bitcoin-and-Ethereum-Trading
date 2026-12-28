@@ -82,6 +82,29 @@ Only O1 and O2 are affected, and how often they are found hardly depends on the 
 5. Everything else stays: days, split, patterns, sizes, candidates, the way to choose, H-O1, H-O2, and the placebo rule (at most chance + 0.05 at size 0.02). All models are trained again, results go to a new folder (`models/orderbook_repair1`).
 6. If the placebo check fails again, the order-book detector is reported as failed and TEST stays closed. There is no weaker rule and no second repair without a new written round.
 
+## 7. Repair round 2 (written 2026-12-28, after the diagnosis and before anything of this section was run)
+**The cause was a mistake in the planting, and section 6 suspected the wrong thing.** Diagnosis on TUNE, size 0.02, share found (80 events each):
+
+| Changed in the untouched day | O1 | O2 | O3 |
+|---|---|---|---|
+| everything | 0.138 | 0.125 | 0.000 |
+| only depth, only flow, or only the largest level | 0.000 | 0.000 | 0.000 |
+| only the message count | 0.138 | 0.125 | 0.000 |
+| volume of zero, message count only | 0.138 | 0.125 | 0.000 |
+
+- At size 0.02 only one event was above half of its group's usual depth, and events in thin groups were not found more often. The suspicion of section 6 does not hold.
+- `plant.py` added one message whenever a planted order appeared or was cancelled. The real feed bundles all changes into about ten messages per second, so a real order adds none. The detectors learned this extra count as a sign of planting.
+- O3 never added a message, which is why it was never found at 0.02.
+- **All recall numbers for O1 and O2 before this round contain this trace and are not used as results.** This includes the TUNE table, the comparison with XGBoost and version B as written in section 6.
+- Repair round 1 was started and is given up without a result: it kept the trace, so passing its placebo check would have meant nothing.
+
+**What changes**
+1. Planting leaves the message count alone, in both versions. A test checks that planting a volume of zero changes no number at all.
+2. The two changes that rested on the wrong suspicion are taken out: the floor for thin groups, and the tiny events labelled normal. The placebo check is therefore again about something the detector was never taught.
+3. Version B and **H-O3** stay as in section 6, point 4.
+4. Everything else stays: days, split, patterns, sizes, features, candidates, the way to choose, H-O1, H-O2, and the placebo rule (at most chance + 0.05 at size 0.02). All models are trained again, results go to `models/orderbook_repair2`.
+5. If the placebo check fails again, the detector is reported as failed and TEST stays closed until a new round is written.
+
 ## Result
 **TUNE (2026-12-27, settings 44e57379ea62, 20 coin-days, 240 planted events, 2 false episodes per coin-day; TEST closed)**
 
@@ -126,4 +149,4 @@ SEQ against XGBoost: +0.167, 95% interval +0.138 to +0.196.
 
 The limit was chance + 0.05. The numbers of the TUNE table above therefore cannot be used as they are.
 SEQ_U: shown 0.879, left out 0.338, mean 0.608. That is below SEQ (0.646), so SEQ stayed.
-Repair round 1 (section 6) has not run yet.
+The diagnosis (2026-12-28) found the cause; see section 7. Repair round 1 was stopped without a result. Repair round 2 has not run yet.

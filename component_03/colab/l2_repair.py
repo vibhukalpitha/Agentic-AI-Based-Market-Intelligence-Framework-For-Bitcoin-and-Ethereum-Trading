@@ -1,5 +1,5 @@
-# C03 order-book detector (protocol L2, section 6): first why the placebo check failed, then the repaired detector on TRAIN and TUNE and the same check again. TEST stays closed.
-# Works without a GPU (about 8 hours, from the last training). After a disconnect run the cell again: finished models and days are kept.
+# C03 order-book detector (protocol L2, section 7, repair round 2): train on TRAIN, compare on TUNE, then the same checks again. TEST stays closed.
+# Works without a GPU (about 5 to 7 hours). After a disconnect run the cell again: finished models and days are kept.
 import os
 import subprocess
 import sys
@@ -41,9 +41,7 @@ must(sh("git", "pull", "-q", "--ff-only", cwd=CODE), "pull")
 sh("git", "log", "-1", "--format=code version: %h %s", cwd=CODE)
 must(sh(sys.executable, "-m", "pip", "install", "-q", "-e", APP + "[models,orderbook]"), "install")
 
-os.environ["C03_CFG__ORDERBOOK_DETECTOR__REPAIR"] = "null"                       # the detector that failed
-must(c03("orderbook", "diagnose"), "diagnosis (run the cell again)")
-del os.environ["C03_CFG__ORDERBOOK_DETECTOR__REPAIR"]
+os.environ.pop("C03_CFG__ORDERBOOK_DETECTOR__REPAIR", None)                     # left over if an older cell was stopped in this runtime
 must(c03("orderbook", "train"), "training (run the cell again)")
 must(c03("orderbook", "tune"), "comparison on TUNE (run the cell again)")
 must(c03("orderbook", "check"), "check (run the cell again)")

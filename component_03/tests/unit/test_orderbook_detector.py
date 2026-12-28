@@ -71,18 +71,15 @@ def test_a_placebo_changes_almost_nothing_at_the_same_places(table):
     assert (x != y).any() and np.abs(x - y).max() <= 0.021 * max(x.max(), table.filter(like="depth_bid").sum(axis=1).max())
 
 
-def test_a_little_volume_in_an_empty_group_is_not_a_lot(table, monkeypatch):
-    """The cause that was suspected after the failed placebo: a thin group, and an order that is small against the whole book."""
-    t = table.copy()
-    t["depth_bid_1"] = t["depth_bid_1"] / 1000
-    day = plant.Day(t)
-    small = 0.02 * day.usual[0, 5000]
-    day.depth[0, 5000:5030, 1] += small
-    at = features.names().index("own_depth_1")
-    size = lambda: float(features.views(day.result())[0][0, 5010, at])
-    repaired = size()
-    monkeypatch.setenv("C03_CFG__ORDERBOOK_DETECTOR__REPAIR", "null")
-    assert abs(repaired) < 0.3 and size() > 3
+@pytest.mark.parametrize("version", ["A", "B"])
+def test_planting_nothing_leaves_no_trace(table, monkeypatch, version):
+    """The cause of the failed placebo check: every planted order added one message, whatever its size."""
+    nothing = lambda: plant.plant_day(table, "BTCUSDT", "2026-01-05", small=[1e-12, 1e-12], version=version)[0]
+    pd.testing.assert_frame_equal(nothing(), table, check_dtype=False, rtol=1e-6)
+    if version == "A":
+        monkeypatch.setenv("C03_CFG__ORDERBOOK_DETECTOR__REPAIR", "null")
+        changed = [c for c in table.columns[1:] if not np.allclose(table[c].to_numpy(float), nothing()[c].to_numpy(float))]
+        assert changed == ["messages"]
 
 
 def test_diagnosis_finds_the_share_of_the_group(table):
@@ -142,7 +139,7 @@ def test_a_left_out_pattern_leaves_no_trace(world, monkeypatch):
     n = len(data.seq["x"])
     x, pools, label = data.stretches("O2_layer")
     kept = (data.seq["pattern"] != 1).sum()
-    assert n == 144 and kept == 96 and len(pools["events"]) == 7 * kept and pools["events"].max() < len(x) and label.max() == 1
+    assert n == 72 and kept == 48 and len(pools["events"]) == 7 * kept and pools["events"].max() < len(x) and label.max() == 1
     detector.cmd_train(None)
     assert all(detector.ready(detector.folder(*m)) for m in detector.plan())
 
@@ -191,8 +188,8 @@ def test_tune_freezes_and_test_is_opened_once(world, monkeypatch, capsys):
     with pytest.raises(ValueError, match="already opened"):
         result.cmd_tune(None)
     result.cmd_pack(None)
-    names = zipfile.ZipFile(world / "orderbook_l2_repair1.zip").namelist()
-    assert "models/orderbook_repair1/result_test.json" in names and not any(n.endswith(".parquet") or "scores_" in n for n in names)
+    names = zipfile.ZipFile(world / "orderbook_l2_repair2.zip").namelist()
+    assert "models/orderbook_repair2/result_test.json" in names and not any(n.endswith(".parquet") or "scores_" in n for n in names)
 
 
 

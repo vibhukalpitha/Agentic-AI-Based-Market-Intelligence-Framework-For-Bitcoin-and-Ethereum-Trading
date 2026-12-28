@@ -21,7 +21,7 @@ into one cell and run it. Every file can be run again after a disconnect; finish
 | `colab/l2_build_days.py` | protocol L2: rebuild 90 days of BTC and ETH order books, one row per second, 2 to 3 GB on Drive | CPU |
 | `colab/l2_train_detector.py` | protocol L2: train the order-book detectors, compare them on TUNE and freeze one, make `orderbook_l2.zip`; TEST stays closed | CPU (about 7 hours) or GPU |
 | `colab/l2_check_detector.py` | protocol L2, section 5: are the rules treated fairly, is a planted nothing found, does a second channel help; TEST stays closed | CPU |
-| `colab/l2_repair.py` | protocol L2, section 6: why the placebo check failed, then the repaired detector: train, compare on TUNE, check again, make `orderbook_l2_repair1.zip`; TEST stays closed | CPU (about 8 hours, goes on after a disconnect) or GPU |
+| `colab/l2_repair.py` | protocol L2, section 7: the detector without the trace of the planting: train, compare on TUNE, check again, make `orderbook_l2_repair2.zip`; TEST stays closed | CPU (about 5 to 7 hours, goes on after a disconnect) or GPU |
 | `colab/l2_open_test.py` | protocol L2: opens the order-book TEST once | CPU (about 95 minutes) or GPU |
 
 The code itself comes from GitHub, so push before running a cell. Data goes to `MyDrive/integritysense_data`.

@@ -65,4 +65,11 @@ Why here too: every model of the score learned from planted events. If a model r
 - **Limits:** the check looks for reactions to tiny events. It cannot show that a full-size planted event looks like a real one; the real pumps (V2) are there for that. The normal sample of a month is also built from DEV minutes, so the limit is a little favourable, as in M4.
 
 ## Result
-Not run yet.
+**Placebo check (2026-12-28, DEV): passed.** Found / by chance:
+
+| Strength | All | F1 | F2 | F3 | F4 | F5 | F6 |
+|---|---|---|---|---|---|---|---|
+| 0.02 | 0.013 / 0.013 | 0.00 / 0.00 | 0.00 / 0.00 | 0.00 / 0.00 | 0.04 / 0.04 | 0.04 / 0.04 | 0.00 / 0.00 |
+| 0.2 | 0.125 / 0.013 | 0.19 / 0.00 | 0.30 / 0.00 | 0.00 / 0.00 | 0.04 / 0.04 | 0.08 / 0.04 | 0.15 / 0.00 |
+
+TEST: not finished yet.
