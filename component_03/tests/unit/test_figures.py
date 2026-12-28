@@ -75,3 +75,10 @@ def test_a_day_shows_the_same_states_as_the_score(stored):
     assert t.move.iloc[0] == 0 and t.move.iloc[-1] == pytest.approx(-10)
     adaptive = figures.scored_day("BTCUSDT", DAY, {"alert": 0.003, "watch": 0.01, "adaptive": True})
     assert len(adaptive) == 1440 and adaptive.score.notna().all()
+
+
+def test_months_outside_the_range_are_named_with_their_side():
+    r = result()
+    r["burden"]["months"] |= {"BTCUSDT 2025-10": 1.31, "ETHUSDT 2025-11": 0.69, "ETHUSDT 2025-12": 1.3}
+    high, low = figures.months_outside(r).splitlines()[1:]
+    assert high.endswith("BTCUSDT 2025-10 1.31") and low.endswith("ETHUSDT 2025-11 0.69")

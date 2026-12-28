@@ -213,8 +213,15 @@ def test_arms_are_compared_without_opening_test(world, monkeypatch, capsys):
     with arms.use("mixed"):
         assert detector.place().name.endswith("_mixed") and not (detector.place() / "main" / "xgboost_s0").exists() and not (detector.place() / "scores_test").exists()
         assert len(list((detector.place() / "without_O1_spoof").glob("transformer_s*"))) == 2
-        with np.load(next((detector.place() / "scores_tune").glob("*.npz"))) as new, np.load(next((place / "scores_tune").glob("*.npz"))) as old:
-            assert set(new.files) == set(old.files) and np.array_equal(new["planted/xgboost"], old["planted/xgboost"], equal_nan=True) and not np.array_equal(new["planted/known"], old["planted/known"], equal_nan=True)
+        by_day = lambda folder: {f.stem.rsplit("_", 1)[0]: f for f in (folder / "scores_tune").glob("*.npz")}       # without the settings in the name
+        ours, theirs = by_day(detector.place()), by_day(place)
+        assert len(ours) == 2 and set(ours) == set(theirs)
+        for day in ours:                                                                    # the same day on both sides: folders have no fixed order
+            with np.load(ours[day]) as new, np.load(theirs[day]) as old:
+                assert set(new.files) == set(old.files) and not np.array_equal(new["planted/known"], old["planted/known"], equal_nan=True)
+                for name in old.files:
+                    if "known" not in name:                                                 # every score that is not from the transformer
+                        assert np.array_equal(new[name], old[name], equal_nan=True), (day, name)
     for kept in ("mixed", None):                                                            # the kept arm is used without naming it
         (world / "models" / detector.CHOICE).write_text(json.dumps({**r, "arm": kept}))
         assert detector.arm() == kept and result.folder() == (place.with_name(place.name + "_mixed") if kept else place)

@@ -72,4 +72,5 @@ Why here too: every model of the score learned from planted events. If a model r
 | 0.02 | 0.013 / 0.013 | 0.00 / 0.00 | 0.00 / 0.00 | 0.00 / 0.00 | 0.04 / 0.04 | 0.04 / 0.04 | 0.00 / 0.00 |
 | 0.2 | 0.125 / 0.013 | 0.19 / 0.00 | 0.30 / 0.00 | 0.00 / 0.00 | 0.04 / 0.04 | 0.08 / 0.04 | 0.15 / 0.00 |
 
-TEST: not finished yet.
+**TEST (opened once, 2026-12-28 08:37 UTC): H-S1, H-S2, H-S3, H-S6, H-S8, H-S9 and H-S10 passed, H-S7 FAILED** (19 of 28 symbol-months inside the band, 68% instead of at least 80%).
+Fused recall 0.887 on A, 0.912 on B, F8 0.906 and 0.956. All numbers: `results/S4_test.md`.

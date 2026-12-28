@@ -76,6 +76,7 @@
 | 2026-12-28 | Order-book repair round 1 stopped, round 2 written (protocol L2, section 7): planting no longer adds messages | the diagnosis showed that the detector recognised the extra message count, a mistake in our planting; earlier recall numbers for O1 and O2 are not used |
 | 2026-12-28 | The placebo check of the Integrity Score passed on DEV (0.013 found, 0.013 by chance), so TEST opens in the same run | the rule was written before it ran (protocol T1, section 5) |
 | 2026-12-28 | One improvement round for the order-book detector before its TEST (protocol L2, section 8) | round 2 passed the placebo check but finds only 7.9% of left-out patterns; the author finds that far too low, and TEST can be opened only once |
+| 2026-12-28 | TEST of the Integrity Score opened once: 7 of 8 hypotheses passed, H-S7 (alerts per month) failed. Score, level and detectors stay as frozen | the rule of protocol T1: everything is reported and nothing is changed after opening; the monthly number of alerts is watched in the live service |
 
 ## Open
 | Question | Needed by |

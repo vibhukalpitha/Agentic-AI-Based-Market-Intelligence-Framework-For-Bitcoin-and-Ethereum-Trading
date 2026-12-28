@@ -238,6 +238,14 @@ def plan():
     return out
 
 
+def months_outside(r):
+    """Text beside the picture of the alerts per month: which months left the allowed range of H-S7, and to which side."""
+    high = {m: x for m, x in r["burden"]["months"].items() if x > 1.3}
+    low = {m: x for m, x in r["burden"]["months"].items() if x < 0.7}
+    show = lambda d: ", ".join(f"{m} {x:.2f}" for m, x in d.items()) or "none"
+    return f"H-S7, alert minutes over the planned number, {len(r['burden']['months'])} symbol-months\n  too many alerts (above 1.3): {show(high)}\n  too few alerts (below 0.7): {show(low)}"
+
+
 def cmd_figures(a):
     import matplotlib.pyplot as plt
     folder = paths.data_dir() / "figures"
@@ -256,6 +264,8 @@ def cmd_figures(a):
         fig.savefig(folder / f"{file}.png", dpi=200, facecolor="white")
         plt.close(fig)
         print(f"drawn   {file}.png")
+    if (integrity.folder() / "result_test.json").exists():
+        print(months_outside(read_json(integrity.folder(), "result_test.json")))
     print(f"folder: {folder}")
     return 2 if failed else 0
 
