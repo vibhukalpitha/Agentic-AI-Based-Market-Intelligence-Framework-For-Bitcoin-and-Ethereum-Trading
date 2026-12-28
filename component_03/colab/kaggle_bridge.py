@@ -1,6 +1,6 @@
 # C03: the bridge between Drive and Kaggle (CPU runtime, nothing goes through the laptop). Run it before and after the Kaggle notebook:
 # results that are ready on Kaggle are put into Drive; if work is left, everything the notebook needs goes to a private Kaggle dataset.
-# JOB "test" = protocol T1 (also builds the F8 days first, about 20 minutes), JOB "refresh" = protocols M3 to M5.
+# JOB "test" = protocol T1 (also builds the F8 and placebo days first, about 40 minutes), JOB "refresh" = protocols M3 to M5.
 # If Kaggle cannot be read: put c03_results.bin, c03_state.json and c03_log.txt into integritysense_data/from_kaggle_<JOB> in Drive and run it again.
 # Needs the Colab secret KAGGLE_API_TOKEN (key symbol on the left, "Notebook access" on). Never write the token into a cell.
 import json
@@ -67,6 +67,21 @@ sent = Path(DATA) / "models" / f"kaggle_sent_{JOB}.txt"          # written after
 expected = JOB == "refresh" or sent.exists()                            # the refresh work was sent on 2026-12-27
 
 
+def dataset(name, output_dir, **k):
+    """The whole dataset, or its three files one by one: on 2026-12-27 the whole one gave a 404 although it was saved."""
+    try:
+        return kagglehub.dataset_download(name, output_dir=output_dir, **k)
+    except Exception as e:
+        print(f"whole dataset: {type(e).__name__}, now file by file")
+        for f in ("c03_results.bin", "c03_log.txt", "c03_state.json"):
+            kagglehub.dataset_download(name, path=f, output_dir=output_dir, **k)
+
+
+def finished(folder):
+    f = folder / "c03_state.json"
+    return f.exists() and json.loads(f.read_text())["finished"]
+
+
 def fetch(name, load, tries):
     """Download into its own folder. Kaggle needs some minutes before a new version can be read, so it is tried again. True if it worked."""
     for k in range(tries):
@@ -88,8 +103,8 @@ shutil.rmtree(place, ignore_errors=True)
 by_hand = Path(DATA) / f"from_kaggle_{JOB}"                                # last way: the three files of the notebook, put there by hand
 if (by_hand / "c03_state.json").exists():
     shutil.copytree(by_hand, place / "by_hand")
-read = (place / "by_hand").exists() or fetch(SAVED + "-final", kagglehub.dataset_download, 1) or fetch(SAVED, kagglehub.dataset_download, 10 if expected else 1)
-fetch(NOTEBOOK, kagglehub.notebook_output_download, 1)                    # output of a "Save & Run All" run
+read = (place / "by_hand").exists() or (fetch(NOTEBOOK, kagglehub.notebook_output_download, 1) and finished(place / NOTEBOOK))      # output of a "Save & Run All" run
+read = read or fetch(SAVED + "-final", dataset, 1) or fetch(SAVED, dataset, 5 if expected else 1)
 if expected and not read and not SEND_AGAIN and not list(place.glob("*/c03_state.json")):
     raise SystemExit(f"STOPPED: the work was sent before, but {SAVED} cannot be read. Nothing was changed. If the notebook has already run, do not run it again; "
                      "copy the lines above to Claude. If it has never run, run it now.")
@@ -109,12 +124,15 @@ if states:
 
 # 2. work that is left
 if done:
+    if JOB == "test":
+        c03("score", "placebo")                                            # shows the stored result
     print("ALL DONE: the results are in Drive. Copy everything from '" + TITLE + "' to here and send it to Claude.")
 else:
     out = Path("/content/to_kaggle")
     shutil.rmtree(out, ignore_errors=True)
     if JOB == "test":
-        must(c03("synth", "days", "--fake-breakout", "--allow-download", "--raw-dir", "/content"), "building the F8 days (run the cell again)")
+        for kind in ("--fake-breakout", "--placebo"):
+            must(c03("synth", "days", kind, "--allow-download", "--raw-dir", "/content"), f"building the days {kind} (run the cell again)")
     must(c03("move", "pack", "--file", str(out / FILE), *(["--test"] if JOB == "test" else [])), "packing")
     kagglehub.dataset_upload(f"{user}/{DATASET}", str(out), version_notes=f"C03 {JOB}")
     sent.write_text(time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()))

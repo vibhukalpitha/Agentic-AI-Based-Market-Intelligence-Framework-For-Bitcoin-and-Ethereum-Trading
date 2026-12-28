@@ -66,6 +66,22 @@ TUNE gave the transformer 0.908 and every simple rule at most 0.013, the scan 0.
 3. **Unseen patterns:** O1 and O2 are alike, so leaving out one of them while the other is shown is a mild test. O3 is the only really different pattern, and SEQ found 0.000 of it when it was left out, while the output that never saw any pattern found 0.225.
    One more candidate is therefore compared: SEQ_U, the known-pattern output and the unknown-pattern output as two channels that share one budget. It replaces SEQ if its mean on TUNE is at least 0.02 higher. No other candidate follows.
 
+## 6. Repair round 1 (written 2026-12-27, after the placebo check had failed and before anything of this section was run)
+The placebo check failed (see Result): 8.7% of the events with 0.02 of the usual depth were found, by chance 0%. TEST stays closed.
+Only O1 and O2 are affected, and how often they are found hardly depends on the size between 0.02 and 0.2. O3, which only scales what is there, is never found at 0.02.
+
+**Suspected cause, not proven.** The planted size is relative to all volume within 2 basis points, but the detector sees every distance group relative to its own usual depth. Some groups are usually almost empty. There even a tiny order is many times the usual depth.
+
+1. **Diagnosis first** (`orderbook diagnose`, TUNE, detector before the repair): recall by the share of the group's usual depth; recall when only depth, only flow, only the largest level or only the message count is changed; recall when nothing but the message count is planted.
+   The suspicion holds if at size 0.02 events above 2 times the group's usual depth are found at least three times as often as those below 0.5. If it does not hold, this is reported, and the repair below still runs, because its second part does not depend on the cause.
+2. **Repair of the numbers:** a distance group is compared with its own usual depth plus 0.1 of the usual depth near the price. 0.1 is a design choice.
+3. **Repair of the training:** one more copy of every TRAIN day with events of 0.01 to 0.2 of the usual depth (or of the pulled share), labelled normal. Sizes between 0.2 and the smallest shown pattern are not used, because it is not clear what they are.
+   The placebo check then tests something the detector was taught. It stays necessary, but passing it is weaker evidence than it would have been the first time. That is why point 4 is added.
+4. **Another way of planting (version B), never used in training:** the same patterns and ranges, but the volume is built up in steps, changes every second, has unequal parts and follows the price every 5 to 15 seconds; a pull is gradual; the real order is split in three.
+   **H-O3:** the chosen detector finds at most 0.10 fewer events of version B than of version A (TEST; TUNE is shown).
+5. Everything else stays: days, split, patterns, sizes, candidates, the way to choose, H-O1, H-O2, and the placebo rule (at most chance + 0.05 at size 0.02). All models are trained again, results go to a new folder (`models/orderbook_repair1`).
+6. If the placebo check fails again, the order-book detector is reported as failed and TEST stays closed. There is no weaker rule and no second repair without a new written round.
+
 ## Result
 **TUNE (2026-12-27, settings 44e57379ea62, 20 coin-days, 240 planted events, 2 false episodes per coin-day; TEST closed)**
 
@@ -86,4 +102,28 @@ TUNE gave the transformer 0.908 and every simple rule at most 0.013, the scan 0.
 
 SEQ: 95% interval 0.87 to 0.95; 0.887, 0.908 and 0.925 at 1, 2 and 4 false episodes; 0.908 for both coins; median delay 1 second. Weakest: small pulls (0.519).
 The scan finds nothing here. H-O1 and H-O2 would pass on TUNE; only TEST decides.
-The checks of section 5 are still to run.
+
+**Checks of section 5 (2026-12-27, TUNE): the placebo check FAILED. TEST stays closed.**
+
+| Detector | 2 false/day | 10 | 50 | 200 |
+|---|---|---|---|---|
+| Largest level | 0.013 | 0.058 | 0.346 | 0.567 |
+| One-sided depth | 0.004 | 0.013 | 0.096 | 0.404 |
+| Cancelled volume | 0.000 | 0.013 | 0.058 | 0.483 |
+| Emptied side | 0.000 | 0.008 | 0.087 | 0.404 |
+| Scan | 0.000 | 0.004 | 0.163 | 0.754 |
+| XGBoost | 0.742 | 0.908 | 0.958 | 0.992 |
+| SEQ | 0.908 | 0.942 | 0.967 | 0.983 |
+
+The largest level reaches its upper end in 542 untouched seconds, so it cannot be set to 2 false episodes per day.
+SEQ against XGBoost: +0.167, 95% interval +0.138 to +0.196.
+
+| Planted size | Found | By chance | O1 | O2 | O3 |
+|---|---|---|---|---|---|
+| 0.02 | **0.087** | 0.000 | 0.138 | 0.125 | 0.000 |
+| 0.2 | 0.138 | 0.000 | 0.200 | 0.212 | 0.000 |
+| 0.5 | 0.625 | 0.000 | 0.787 | 0.550 | 0.537 |
+
+The limit was chance + 0.05. The numbers of the TUNE table above therefore cannot be used as they are.
+SEQ_U: shown 0.879, left out 0.338, mean 0.608. That is below SEQ (0.646), so SEQ stayed.
+Repair round 1 (section 6) has not run yet.

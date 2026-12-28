@@ -16,6 +16,7 @@ INJECTED = [("BTCUSDT", "2024-01-09"), ("ETHUSDT", "2024-01-10"), ("BTCUSDT", "2
             ("BTCUSDT", "2024-01-26"), ("ETHUSDT", "2024-01-27")]
 EXTRA = [("BTCUSDT", "2024-01-15"), ("ETHUSDT", "2024-01-16")]
 FAKE_BREAKOUT = [("BTCUSDT", "2024-01-27"), ("ETHUSDT", "2024-01-26")]
+PLACEBO = {"A02": 0.02, "A20": 0.2}                                       # on the DEV days of INJECTED
 SETTINGS = {
     "C03_CFG__SPLITS__SPLITS": json.dumps({"TRAIN": {"start": "2024-01-02", "end": "2024-01-16"}, "DEV": {"start": "2024-01-17", "end": "2024-01-22"},
                                            "CAL": {"start": "2024-01-23", "end": "2024-01-24"}, "TEST": {"start": "2024-01-25", "end": "2024-01-28"}, "LIVE_T": {"start": "2024-01-29", "end": None}}),
@@ -83,6 +84,9 @@ def build(root):
                         rows = pd.DataFrame([{"event_id": f"{name}-{j}-{v}", "split": split, "symbol": s, "date": d, "version": v, "family": f, "level": "strong",
                                               "start_minute": 200 + 300 * j, "seed": [i, j, ord(v)]} for j, f in enumerate(FAMILIES)])
                         plant(paths.injected_dir(extra) / v, plan.settings_hash(extra), trades, s, d, rows)
+                        if split == "DEV" and v == "A":
+                            for w, strength in PLACEBO.items():
+                                plant(paths.injected_dir("placebo") / w, plan.settings_hash("placebo"), trades, s, d, rows.assign(version=w, strength=strength))
                 if (s, d) in FAKE_BREAKOUT:
                     for v in "AB":
                         rows = pd.DataFrame([{"event_id": f"F8{s}{d}-{j}-{v}", "split": "TEST", "symbol": s, "date": d, "version": v, "family": plan.FAKE_BREAKOUT, "level": "strong",

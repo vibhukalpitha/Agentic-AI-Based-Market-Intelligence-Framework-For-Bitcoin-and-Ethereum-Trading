@@ -226,7 +226,18 @@ def infer_lot(qty):
 class Event:
     def __init__(self, row, start, pump_model):
         self.pump_model = pump_model
-        self.version, self.family, self.level, self.start = row.version, row.family, row.level, int(start)
+        self.version, self.family, self.level, self.start = row.version[0], row.family, row.level, int(start)          # "A02": version A with a small part of the event
+
+
+def weaken(day, strength, minutes, rng, t, q, buy, path, own):
+    """Almost nothing, measured on a usual minute of the day and not on the event: `strength` times its trades and its volume in every
+    minute of the event, and a price move of at most `strength` times the usual one-minute move."""
+    n, volume = strength * np.exp(day.n_med) * minutes, strength * np.exp(day.v_med) * minutes
+    keep = np.sort(rng.permutation(len(t))[:max(int(round(min(n, len(t)))), 1)])
+    q = q[keep] * min(1.0, volume / q[keep].sum())
+    top = max((abs(y) for _, y in path), default=0.0)
+    scale = min(1.0, strength * day.sigma / top) if top else 1.0
+    return t[keep], q, buy[keep], [(x, scale * y) for x, y in path], [scale * m[keep] for m in own]
 
 
 def _quiet_start(day, row, spec, cfg):
@@ -266,6 +277,8 @@ def inject(trades, date, symbol, plan, pump_model=None):
         ev = Event(row, start, pump_model)
         lot = cfg["lot"].get(symbol) or infer_lot(day.qty)
         t, q, buy, path, minutes, *own = FAMILIES[row.family](day, ev, spec, cfg, rng)
+        if getattr(row, "strength", 1.0) < 1:
+            t, q, buy, path, own = weaken(day, row.strength, minutes, rng, t, q, buy, path, own)
         t = t // day.unit * day.unit
         q = np.maximum(np.rint(q / lot), 1) * lot
         move, affected = np.zeros(len(t)), minutes

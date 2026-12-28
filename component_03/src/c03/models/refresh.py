@@ -75,7 +75,7 @@ class Recent:
         first, parts, ends = start - pd.Timedelta(days=config.load("refresh")["recent_days"]), [], []
         for symbol in config.load("data")["symbols"]:
             t = pd.read_parquet(paths.data_dir() / "features" / f"{symbol}.parquet", filters=[("ts_utc", ">=", first - pd.Timedelta(hours=2)), ("ts_utc", "<", start)])
-            z = t[feature_names()].to_numpy(np.float32)
+            z = t[feature_names()].to_numpy(np.float32, copy=True)                   # new pandas gives a read-only view
             for s, a, b in leave_out:
                 if s == symbol:
                     z[((t["ts_utc"] >= a) & (t["ts_utc"] <= b)).to_numpy()] = np.nan

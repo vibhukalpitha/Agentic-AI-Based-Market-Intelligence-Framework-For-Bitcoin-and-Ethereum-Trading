@@ -1,0 +1,4 @@
+status: frozen          # frozen 2026-12-27 with protocol T1, section 5, before it was run
+split: DEV              # the planted days of synth.yaml, version A, at the same places
+strength: {A02: 0.02, A20: 0.2}              # of the trades, the volume and the price move of a usual minute
+max_above_chance: 0.05  # at strength 0.02; the same rule as for the order-book detector

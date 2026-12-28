@@ -10,7 +10,7 @@ pytest.importorskip("torch")
 pytest.importorskip("xgboost")
 
 from c03 import cli
-from c03.scoring import opened, run
+from c03.scoring import opened, placebo, run
 
 
 def test_dev_freezes_one_candidate_and_leaves_test_closed(small, frozen):
@@ -90,8 +90,39 @@ def decide(refreshed, adopted):
 
 def close_again():
     """Only for these tests: forget that TEST was opened."""
-    for name in ("result_test.json", "test_started.json", "month_ranks.json"):
+    for name in ("result_test.json", "test_started.json", "month_ranks.json", "placebo.json"):
         (run.folder() / name).unlink(missing_ok=True)
+
+
+def placebo_result(passed=True):
+    """The result file of `score placebo` for the present settings."""
+    (run.folder() / "placebo.json").write_text(json.dumps({**placebo.stamp(), "sets": {}, "pass": passed}))
+
+
+def test_the_placebo_check_scores_like_the_history_and_closes_test(small, frozen, refreshed, monkeypatch, capsys):
+    decide(refreshed, True)
+    with pytest.raises(ValueError, match="score placebo"):
+        cli.main(["score", "test"])
+    decide(refreshed, refreshed["adopted"])                                    # the stored scores are those of the score in use
+    z = run.History.read("ETHUSDT", "2024-01-19", "2024-01-20")[1]
+    real = placebo.untouched()["ETHUSDT"]
+    np.testing.assert_allclose(placebo.score_days(run.Detectors(), {("x", "ETHUSDT", "2024-01-20"): z})["x", "ETHUSDT", "2024-01-20"], real.loc[real["date"] == "2024-01-20", "fused"], atol=2e-3)
+    decide(refreshed, True)
+    assert cli.main(["score", "placebo"]) in (0, 2)
+    r = json.loads((run.folder() / "placebo.json").read_text())
+    assert {v: s["events"] for v, s in r["sets"].items()} == {"A02": 8, "A20": 8} and r["pass"] == (r["sets"]["A02"]["recall"] <= r["sets"]["A02"]["chance"] + 0.05)
+    assert "Placebo" in capsys.readouterr().out and not run.is_opened()
+    monkeypatch.setattr(placebo, "score_days", lambda *a: pytest.fail("computed a second time"))
+    assert cli.main(["score", "placebo"]) == (0 if r["pass"] else 2)
+    placebo_result(passed=False)
+    with pytest.raises(ValueError, match="placebo check failed"):
+        cli.main(["score", "test"])
+    decide(refreshed, not refreshed["adopted"])                                # a result for another score does not count
+    placebo_result()
+    decide(refreshed, refreshed["adopted"])
+    with pytest.raises(ValueError, match="score placebo"):
+        cli.main(["score", "test"])
+    (run.folder() / "placebo.json").unlink()
 
 
 def test_test_stays_closed_until_everything_is_ready(small, frozen, refreshed, capsys):
@@ -100,6 +131,7 @@ def test_test_stays_closed_until_everything_is_ready(small, frozen, refreshed, c
     with pytest.raises(ValueError, match="TEST stays closed"):
         cli.main(["score", "test"])
     decide(refreshed, True)
+    placebo_result()
     with pytest.raises(ValueError, match="models of the TEST months are missing"):
         cli.main(["score", "test"])
     place = paths.injected_dir("fake_breakout")
@@ -107,10 +139,12 @@ def test_test_stays_closed_until_everything_is_ready(small, frozen, refreshed, c
     assert cli.main(["score", "test"]) == 1 and "synth days --fake-breakout" in capsys.readouterr().err
     (small / "away").rename(place)
     assert not run.is_opened() and not (small / "features" / "test_opened").exists()
+    (run.folder() / "placebo.json").unlink()
 
 
 def test_test_without_refresh_is_opened_once(small, frozen, refreshed, monkeypatch, capsys):
     decide(refreshed, False)
+    placebo_result()
     assert cli.main(["score", "test"]) == 0
     r = json.loads((run.folder() / "result_test.json").read_text())
     assert r["events"] == {"A": 8, "B": 8, "F8 A": 8, "F8 B": 8} and set(r["detectors"]) == {"fused", *run.SINGLE, *run.RULES}
@@ -136,6 +170,8 @@ def test_test_with_the_models_of_its_months_on_another_machine(small, frozen, re
     monkeypatch.setenv("C03_DATA_DIR", str(tmp_path / "there"))
     move.unpack(tmp_path / "work.bin")
     assert not [f for f in (tmp_path / "there").rglob("*") if "v2_holdout" in f.name]
+    assert cli.main(["score", "placebo"]) in (0, 2)                            # from the packed files alone
+    placebo_result()
     assert cli.main(["models", "test_months"]) == 0
     left_out = {m: {f.name.rsplit("_s", 1)[0] for f in (refresh.paths.models_dir() / "m4" / m).glob("without_*/*")} for m in ("2024-01-21", "2024-01-25", "2024-01-29")}
     assert left_out == {"2024-01-21": {"xgboost", "sequence_transformer"}, "2024-01-25": {"xgboost", "sequence_transformer"}, "2024-01-29": set()}

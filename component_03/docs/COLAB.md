@@ -14,13 +14,14 @@ into one cell and run it. Every file can be run again after a disconnect; finish
 | `colab/s4_out_of_fold.py` | only the out-of-fold scores of M1, if they have to be made again | GPU (T4) |
 | `colab/s4_fuse_scores.py` | protocol M2: train the detectors for unseen kinds; choose and freeze the fused score on DEV, levels on CAL, make `score_s4.zip`; TEST stays closed | GPU (T4) for the training; the rest also runs without a GPU, slower |
 | `colab/s4_refresh.py` | protocols M3, M4 and M5: train the co-movement score and the graph network with and without edges, refresh all models month by month, choose the fused score with and without the refresh and the scan, make `score_s4.zip`; TEST stays closed | GPU (T4) |
-| `colab/kaggle_bridge.py` | sends work to a private Kaggle dataset and takes the results back to Drive; run it before and after the notebook. `JOB = "test"`: builds the F8 days and sends protocol T1; `JOB = "refresh"`: the work of `s4_refresh.py` | CPU |
+| `colab/kaggle_bridge.py` | sends work to a private Kaggle dataset and takes the results back to Drive; run it before and after the notebook. `JOB = "test"`: sends protocol T1 (F8 days and placebo days); `JOB = "refresh"`: the work of `s4_refresh.py` | CPU |
 | `colab/kaggle_refresh.py` | the Kaggle notebook. `JOB = "test"`: trains the models of the TEST months and opens TEST once; `JOB = "refresh"`: the work of `s4_refresh.py`. Every 20 minutes the finished models go to a private dataset, and a new session goes on from there | Kaggle, GPU T4 x2 |
 | `colab/l2_check.py` | download 8 single hours of order books and print size, gaps and detail; nothing is stored | CPU |
 | `colab/l2_trial.py` | one day: is the rebuilt book right, and how long does a day take; nothing is stored | CPU |
 | `colab/l2_build_days.py` | protocol L2: rebuild 90 days of BTC and ETH order books, one row per second, 2 to 3 GB on Drive | CPU |
 | `colab/l2_train_detector.py` | protocol L2: train the order-book detectors, compare them on TUNE and freeze one, make `orderbook_l2.zip`; TEST stays closed | CPU (about 7 hours) or GPU |
 | `colab/l2_check_detector.py` | protocol L2, section 5: are the rules treated fairly, is a planted nothing found, does a second channel help; TEST stays closed | CPU |
+| `colab/l2_repair.py` | protocol L2, section 6: why the placebo check failed, then the repaired detector: train, compare on TUNE, check again, make `orderbook_l2_repair1.zip`; TEST stays closed | CPU (about 8 hours, goes on after a disconnect) or GPU |
 | `colab/l2_open_test.py` | protocol L2: opens the order-book TEST once | CPU (about 95 minutes) or GPU |
 
 The code itself comes from GitHub, so push before running a cell. Data goes to `MyDrive/integritysense_data`.

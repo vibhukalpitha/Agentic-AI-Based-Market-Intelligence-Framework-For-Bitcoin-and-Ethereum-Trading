@@ -35,8 +35,9 @@ class Day:
         near, p = self.bins <= cfg["plant"]["usual_within_bp"], cfg["plant"]["usual_minutes"] * 60
         self.usual = np.stack([pd.Series(d[:, near].sum(axis=1)).shift(1).rolling(p, min_periods=p // 2).median().to_numpy() for d in self.depth])
 
-    def wait(self, side, price, volume, first, last):
-        """Volume at one price from second `first` until it is cancelled in second `last`. Returns the second in which it really ended."""
+    def wait(self, side, price, volume, first, last, shape=None):
+        """Volume at one price from second `first` until it is cancelled in second `last`. Returns the second in which it really ended.
+        shape: share of the volume that is there in every second (version B)."""
         away = (self.middle[first:last] - price) * (1 if side == 0 else -1)
         reached = np.flatnonzero(~(away > 0))                          # the price came to it, or the book has a hole
         last = first + int(reached[0]) if len(reached) else last
@@ -46,13 +47,15 @@ class Day:
         bp = np.abs(self.middle[t] - price) / self.middle[t] * 1e4
         group = np.searchsorted(self.bins, bp)
         seen = group < len(self.bins)
-        self.depth[side, t[seen], group[seen]] += volume
-        big = (bp <= self.cfg["largest_within_bp"]) & (volume > self.largest[side, t])
-        self.largest[side, t[big]], self.largest_bp[side, t[big]] = volume, bp[big]
-        if seen[0]:
-            self.added[side, first, group[0]] += volume
+        there = volume * (np.ones(len(t)) if shape is None else shape[: len(t)])
+        change = np.diff(there, prepend=0.0)
+        self.depth[side, t[seen], group[seen]] += there[seen]
+        big = (bp <= self.cfg["largest_within_bp"]) & (there > self.largest[side, t])
+        self.largest[side, t[big]], self.largest_bp[side, t[big]] = there[big], bp[big]
+        self.added[side, t[seen], group[seen]] += np.maximum(change[seen], 0)
+        self.taken[side, t[seen], group[seen]] += np.maximum(-change[seen], 0)
         if seen[-1] and last < DAY:
-            self.taken[side, last, group[-1]] += volume
+            self.taken[side, last, group[-1]] += there[-1]
         self.messages[[first, min(last, DAY - 1)]] += 1
         return last
 
@@ -69,6 +72,18 @@ class Day:
         self.added[side, last:end] += gone[last - first - 1] * (np.diff(np.r_[1 - share, left[last - first:]]) / share)[:, None]
         inside = self.largest_bp[side, first:end] <= within_bp
         self.largest[side, first:end] *= np.where(inside, left, 1)
+
+    def pull_slowly(self, side, within_bp, first, gone):
+        """Version B of `pull`: gone[k] = share of the volume near the price that is missing k seconds after `first`."""
+        near, end = self.bins <= within_bp, min(first + len(gone), DAY)
+        gone = gone[: end - first]
+        real, change = self.depth[side, first:end] * near, np.diff(gone, prepend=0.0)[:, None]
+        for flow in (self.added, self.taken):
+            flow[side, first:end] *= np.where(near, 1 - gone[:, None], 1)
+        self.taken[side, first:end] += real * np.maximum(change, 0)
+        self.added[side, first:end] += real * np.maximum(-change, 0)
+        self.depth[side, first:end] -= real * gone[:, None]
+        self.largest[side, first:end] *= np.where(self.largest_bp[side, first:end] <= within_bp, 1 - gone, 1)
 
     def result(self):
         """A table like the real one."""
@@ -122,12 +137,56 @@ def one(rng, day, pattern, first):
     return {"side": SIDES[side], "size": size, "distance_bp": float(far.mean()), "seconds": seconds, "repeats": done, "end": end}
 
 
-def plant_day(table, symbol, date, patterns=PATTERNS, copy=0):
-    """(changed seconds, table of events). The same coin, day and copy always give the same events."""
+def _shape(rng, seconds, b):
+    """Share of the volume in every second: it is built up, is never quite still and is not taken away at once."""
+    ramp = min(int(rng.integers(b["ramp_seconds"][0], b["ramp_seconds"][1] + 1)), max(seconds // 2, 1))
+    up = np.minimum(np.arange(1, seconds + 1) / ramp, 1)
+    return np.minimum(up, up[::-1]) * np.exp(b["unrest"] * rng.normal(size=seconds) - b["unrest"] ** 2 / 2)
+
+
+def one_b(rng, day, pattern, first):
+    """Version B: the same patterns and ranges, done in another way. The volume comes in steps, changes every second, has unequal parts
+    and follows the price; the real order is split. It shows if a detector learned the pattern or our way of planting it."""
+    plant, side, b = day.cfg["plant"], int(rng.integers(2)), config.load("orderbook_detector")["repair"]["version_b"]
+    if pattern == "O3_pull":
+        c = plant["pull"]
+        share, within = rng.uniform(*c["share"]), float(rng.choice([x for x in day.bins if c["within_bp"][0] <= x <= c["within_bp"][1]]))
+        seconds = round(_log_uniform(rng, c["seconds"])) + int(rng.integers(c["return_seconds"][0], c["return_seconds"][1] + 1))
+        day.pull_slowly(side, within, first, np.minimum(share * _shape(rng, seconds, b), 0.99))
+        return {"side": SIDES[side], "size": share, "distance_bp": within, "seconds": seconds, "repeats": 1, "end": first + seconds}
+    c, t = plant["spoof" if pattern == "O1_spoof" else "layer"], first
+    size, repeats = _log_uniform(rng, c["size"]), int(rng.integers(c["repeats"][0], c["repeats"][1] + 1))
+    volume, seconds = size * day.usual[side, first], round(_log_uniform(rng, c["seconds"]))
+    n = 1 if pattern == "O1_spoof" else int(rng.integers(c["prices"][0], c["prices"][1] + 1))
+    far, parts = np.array([_log_uniform(rng, c["distance_bp"]) for _ in range(n)]), rng.dirichlet(np.full(n, 2.0))
+    done, end, sign = 0, first, -1 if side == 0 else 1
+    for _ in range(repeats):
+        if t + seconds >= DAY or np.isnan(day.middle[t]):
+            break
+        shape, at = _shape(rng, seconds, b), t
+        while at < t + seconds and not np.isnan(day.middle[at]):                              # taken away and put at the same distance again
+            until = min(at + int(rng.integers(b["follow_seconds"][0], b["follow_seconds"][1] + 1)), t + seconds)
+            prices = day.middle[at] * (1 + sign * far / 1e4)
+            end = max(day.wait(side, p, volume * w, at, until, shape[at - t:]) for p, w in zip(np.floor(prices) if side == 0 else np.ceil(prices), parts))
+            if end < until:
+                break
+            at = until
+        for x in rng.integers(t, max(end, t + 1), b["trades"]):
+            day.taken[1 - side, x, 0] += plant["genuine_share"] * volume / b["trades"]
+        done, t = done + 1, t + seconds + int(rng.integers(c["pause"][0], c["pause"][1] + 1))
+    return {"side": SIDES[side], "size": size, "distance_bp": float(far.mean()), "seconds": seconds, "repeats": done, "end": end}
+
+
+def plant_day(table, symbol, date, patterns=PATTERNS, copy=0, small=None, version="A"):
+    """(changed seconds, table of events). The same coin, day and copy always give the same events.
+    small: range of the size, or of the pulled share, for events that are nearly nothing."""
     cfg = config.load("orderbook")
+    if small:
+        cfg["plant"]["spoof"]["size"] = cfg["plant"]["layer"]["size"] = cfg["plant"]["pull"]["share"] = small
     rng = np.random.default_rng([cfg["seed"], int(date.replace("-", "")), config.load("data")["symbols"].index(symbol), 71, *([copy] if copy else [])])
-    day, rows = Day(table), []
+    day, rows, put = Day(table), [], {"A": one, "B": one_b}[version]
+    day.cfg = cfg
     order = [patterns[k % len(patterns)] for k in range(cfg["plant"]["per_day"])]
     for k, first in enumerate(sorted(starts(rng, day, len(order), cfg["plant"]["apart_minutes"] * 60))):
-        rows.append({"event_id": f"{symbol}-{date}-{k:02d}", "symbol": symbol, "date": date, "pattern": order[k], "start": first, **one(rng, day, order[k], first)})
+        rows.append({"event_id": f"{symbol}-{date}-{k:02d}", "symbol": symbol, "date": date, "pattern": order[k], "start": first, **put(rng, day, order[k], first)})
     return day.result(), pd.DataFrame(rows)

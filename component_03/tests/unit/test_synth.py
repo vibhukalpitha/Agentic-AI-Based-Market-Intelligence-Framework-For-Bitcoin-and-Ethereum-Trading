@@ -207,3 +207,24 @@ def test_fake_breakout_days_are_new_test_days_and_never_training(full_plan):
     assert not set(p.date) & (set(full_plan.date) | set(plan.build_extension().date)) and len(p) == 2 * 8 * cfg["days"]
     assert plan.FAKE_BREAKOUT not in config.load("synth")["families"]
     assert len({plan.settings_hash(k) for k in (False, True, "fake_breakout")}) == 3
+
+
+def test_placebo_is_the_same_dev_plan_with_almost_nothing_in_it(full_plan):
+    p = plan.build_placebo()
+    dev = full_plan[(full_plan.split == "DEV") & (full_plan.version == "A")]
+    assert set(p.split) == {"DEV"} and p.event_id.is_unique and dict(p.groupby("version").strength.first()) == config.load("placebo")["strength"]
+    for _, g in p.groupby("version"):
+        assert g[["symbol", "date", "family", "level", "start_minute"]].values.tolist() == dev[["symbol", "date", "family", "level", "start_minute"]].values.tolist() and g.seed.tolist() == dev.seed.tolist()
+    assert len({plan.settings_hash(k) for k in (False, True, "fake_breakout", "placebo")}) == 4
+
+
+@pytest.mark.parametrize("family", [f for f in injectors.FAMILIES if f != "F8_fake_breakout"])
+def test_placebo_keeps_the_place_and_is_tiny_against_a_usual_minute(trades, model, family):
+    row, day = one_event(family, seed=4), injectors.Day(trades, DATE, "BTCUSDT")
+    _, full = injectors.inject(trades, DATE, "BTCUSDT", row, model)
+    mixed, small = injectors.inject(trades, DATE, "BTCUSDT", row.assign(version="A02", strength=0.02), model)
+    a, b = full.iloc[0], small.iloc[0]
+    minutes = a.end_minute - a.start_minute
+    assert (a.start_minute, a.end_minute) == (b.start_minute, b.end_minute) and len(mixed) == len(trades.drop_duplicates()) + b.added_trades
+    assert b.added_trades <= max(0.02 * minutes * np.exp(day.n_med) + 0.5, 1) and b.added_volume <= 0.02 * minutes * np.exp(day.v_med) + 1e-5 * b.added_trades
+    assert abs(b.price_move) <= 0.02 * day.sigma + 1e-12 and np.sign(b.price_move) == np.sign(a.price_move)

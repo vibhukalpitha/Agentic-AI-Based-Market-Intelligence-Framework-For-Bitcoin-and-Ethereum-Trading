@@ -52,5 +52,17 @@ Decided by the author on 2026-12-26: known patterns are spoofing and liquidity m
 3. `score test`: features of the planted TEST days are built only now; result to `result_test.json`. The first start is noted in `test_started.json`. A stopped run goes on with the same settings; other settings are refused.
 4. Released model version for the live service: the models of 1 December 2026, trained in the same run, with the frozen fusion and levels. Its days are after TEST, so it has no recall number of its own.
 
+## 5. Placebo check before TEST
+Written: 2026-12-27, after the same check failed for the order-book detector (protocol L2, section 5) and before it was run for this score. TEST is still closed.
+Why here too: every model of the score learned from planted events. If a model reacts to the act of planting and not to the pattern, its recall means nothing.
+- **What is planted:** the DEV events of version A once more, at the same places, but tiny: in every minute of the event 2% (or 20%) of the trades and of the volume of a usual minute of that day, and a price move of at most 2% (20%) of the usual one-minute move (`configs/placebo.yaml`).
+  The trades are a random choice of the original ones. Duration and place do not change. As in L2, the size is measured on what is usual and not on the event itself: 2% of a large sweep would still be more than a usual minute.
+  This was changed on the made-up test market, before any real minute was scored.
+- **How it is scored:** the refreshed score, every day by the models of its month, with the limit of 2 false episodes per symbol-day on the untouched DEV minutes.
+- **Chance:** the share of the same places where the untouched day is above the limit.
+- **Rule, the same as in L2:** at 2% the score may find at most chance + 0.05. If it finds more, `score test` refuses to start. The 20% row has no rule; it shows how recall grows with size.
+- If the check fails, nothing is relaxed. The cause is measured on DEV and repaired in a new, written round.
+- **Limits:** the check looks for reactions to tiny events. It cannot show that a full-size planted event looks like a real one; the real pumps (V2) are there for that. The normal sample of a month is also built from DEV minutes, so the limit is a little favourable, as in M4.
+
 ## Result
 Not run yet.

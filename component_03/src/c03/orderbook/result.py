@@ -21,7 +21,7 @@ log = logging.getLogger("c03.orderbook")
 
 
 def folder():
-    return paths.models_dir() / "orderbook"
+    return detector.place()
 
 
 def settings():
@@ -33,7 +33,7 @@ class Days:
     """Scores of all good days of one split, without and with planted events. Finished days are kept."""
 
     def __init__(self, split):
-        self.keys, self.clean, planted, events = build.good_days(split), [], [], []
+        self.keys, self.clean, planted, events, planted_b, events_b = build.good_days(split), [], [], [], [], []
         place, models = folder() / f"scores_{split.lower()}", None
         place.mkdir(parents=True, exist_ok=True)
         t0, new = time.time(), 0
@@ -41,9 +41,14 @@ class Days:
             file, table = place / f"{symbol}_{date}_{detector.settings()[:12]}.npz", pd.read_parquet(build.file_of(symbol, date))
             changed, e = plant_day(table, symbol, date)
             events.append(e)
+            other = plant_day(table, symbol, date, copy=201, version="B") if detector.cfg()["repair"] else None
+            if other:
+                events_b.append(other[1])
             if not file.exists():
                 models = models or {p: detector.Models(p) for p in (None, *PATTERNS)}
                 scores = {f"{v}/{n}": s for v, t in (("clean", table), ("planted", changed)) for n, s in detector.score_table(models, t).items()}
+                if other:
+                    scores |= {f"other/{n}": s for n, s in detector.score_table({None: models[None]}, other[0]).items()}
                 part = file.with_suffix(".part")
                 with open(part, "wb") as f:
                     np.savez(f, **scores)
@@ -53,8 +58,10 @@ class Days:
             with np.load(file) as f:
                 self.clean.append({n[6:]: f[n] for n in f.files if n.startswith("clean/")})
                 planted.append({n[8:]: f[n] for n in f.files if n.startswith("planted/")})
+                planted_b.append({n[6:]: f[n] for n in f.files if n.startswith("other/")})
         self.planted = dict(zip(self.keys, planted))
         self.events = pd.concat(events, ignore_index=True)
+        self.planted_b, self.events_b = dict(zip(self.keys, planted_b)), pd.concat(events_b, ignore_index=True) if events_b else None
 
     def normal(self, value):
         """value({name: scores}) of all untouched days: (scores, position of each second). Days never touch each other."""
@@ -70,6 +77,10 @@ class Days:
     def found(self, value, limit, rows=slice(None)):
         e = self.events[rows].rename(columns={"start": "start_minute", "end": "end_minute"})        # here the unit is the second
         return evaluate.detected(e, {k: value(d) for k, d in self.planted.items()}, limit, detector.cfg()["evaluation"]["grace_seconds"])
+
+    def found_b(self, value, limit):
+        e = self.events_b.rename(columns={"start": "start_minute", "end": "end_minute"})
+        return evaluate.detected(e, {k: value(d) for k, d in self.planted_b.items()}, limit, detector.cfg()["evaluation"]["grace_seconds"])[0]
 
     def recall(self, value, per_day=None, rows=slice(None)):
         return self.found(value, self.limit(value, per_day), rows)
@@ -113,6 +124,16 @@ def unseen(days, frozen, name):
     return out
 
 
+def version_b(days, frozen):
+    """H-O3: events planted in another way, which no training used."""
+    out, most = {}, detector.cfg()["repair"]["version_b"]["max_loss"]
+    for n, value in (("chosen", ranked(frozen, frozen["chosen"])), ("xgboost", single("xgboost"))):
+        a, b = days.recall(value)[0], days.found_b(value, days.limit(value))
+        out[n] = {"A": round(float(a.mean()), 3), "B": round(float(b.mean()), 3), "ci95": evaluate.bootstrap_days(b, days.events_b["date"], detector.cfg()["evaluation"]["bootstrap"]),
+                  "by_pattern": {p: round(float(x), 3) for p, x in pd.Series(b).groupby(days.events_b["pattern"].to_numpy()).mean().items()}}
+    return {"detectors": out, "pass": bool(out["chosen"]["B"] >= out["chosen"]["A"] - most)}
+
+
 def tables(days, frozen):
     """Everything that is reported for one split."""
     name, rule, pattern = frozen["chosen"], frozen["best_rule"], days.events["pattern"].to_numpy()
@@ -124,7 +145,8 @@ def tables(days, frozen):
     return {"coin_days": len(days.keys), "events": len(days.events), "detectors": {n: describe(days, *f) for n, f in found.items()},
             "recall_by_budget": {str(b): round(float(days.recall(score, b)[0].mean()), 3) for b in detector.cfg()["evaluation"]["budgets_per_day"]},
             "unseen": {"by_pattern": share(new), "best_rule": share(base), "difference": rows},
-            "H-O1": compare(found["chosen"][0], base, dates), "H-O2": {"above": sum(r["difference"] > 0 for r in rows.values()), "pass": sum(r["difference"] > 0 for r in rows.values()) >= 2}}
+            "H-O1": compare(found["chosen"][0], base, dates), "H-O2": {"above": sum(r["difference"] > 0 for r in rows.values()), "pass": sum(r["difference"] > 0 for r in rows.values()) >= 2},
+            **({"H-O3": version_b(days, frozen)} if days.events_b is not None else {})}
 
 
 def strongest(days, score, n=10):
@@ -212,6 +234,9 @@ def markdown(frozen, test):
         note = "" if title == "TEST" else " (only TEST decides)"
         lines += ["", f"H-O1{note}: {r['H-O1']['difference']:+.3f}, {r['H-O1']['ci95'][0]:+.3f} to {r['H-O1']['ci95'][1]:+.3f}: {word(r['H-O1'])}", f"H-O2{note}: {r['H-O2']['above']} of {len(PATTERNS)}: {word(r['H-O2'])}",
                   f"Recall by false episodes per day: {r['recall_by_budget']}", f"By size: {c['by_size']}", f"By time: {c['by_seconds']}", f"By coin: {c['by_symbol']}"]
+        if "H-O3" in r:
+            lines += [f"Planted in another way (version B), {n}: {x['B']:.3f} ({x['ci95'][0]:.2f} to {x['ci95'][1]:.2f}), version A {x['A']:.3f}; {x['by_pattern']}" for n, x in r["H-O3"]["detectors"].items()]
+            lines.append(f"H-O3{note}: {word(r['H-O3'])}")
         if "with_the_limit_of_tune" in r:
             lines.append(f"With the limit set on TUNE: {r['with_the_limit_of_tune']}")
         s = (test if title == "TEST" else frozen)["strongest_untouched"]
@@ -221,12 +246,12 @@ def markdown(frozen, test):
 
 def cmd_pack(a):
     """Results and models only; no order-book data, which must not be passed on."""
-    out = paths.data_dir() / "orderbook_l2.zip"
+    out = paths.data_dir() / f"{folder().name.replace('orderbook', 'orderbook_l2')}.zip"
     files = sorted(folder().glob("*.json")) + sorted(f for d in ("main", *(f"without_{p}" for p in PATTERNS)) for f in (folder() / d).rglob("*") if f.is_file())
     if not files:
         raise FileNotFoundError("no order-book models yet: run `orderbook train`")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
-            z.write(f, f"models/orderbook/{f.relative_to(folder()).as_posix()}")
+            z.write(f, f"models/{folder().name}/{f.relative_to(folder()).as_posix()}")
     print(f"packed {len(files)} files, {out.stat().st_size / 1e6:.0f} MB: {out}")
     return 0

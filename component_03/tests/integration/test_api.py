@@ -96,6 +96,21 @@ def test_replay_reaches_the_websocket(client):
         assert client.post(client.base + "/replay/stop", json={"replay_id": r["replay_id"]}).json()["state"] == "stopped"
 
 
+def test_replay_keeps_its_speed_when_short_sleeps_do_not_wait(monkeypatch):
+    """Windows ends a sleep below 16 ms at once."""
+    import asyncio
+    from c03.api import app
+    sleep, hub, r = asyncio.sleep, app.Hub(), {"replay_id": "x", "state": "running"}
+    monkeypatch.setattr(app.asyncio, "sleep", lambda s: sleep(0 if s < 0.016 else s))
+    day = {"minutes": [{"ts": str(k)} for k in range(100)], "episodes": []}
+
+    async def play():
+        begin = asyncio.get_running_loop().time()
+        await app.Replays(None, hub)._play(r, day, 0.01)
+        return asyncio.get_running_loop().time() - begin
+    assert 0.9 < asyncio.run(play()) < 3 and r["state"] == "finished"
+
+
 # --------------------------------------------------------------- live
 def test_live_minutes_equal_the_history(small, frozen):
     from c03.engine import live, registry

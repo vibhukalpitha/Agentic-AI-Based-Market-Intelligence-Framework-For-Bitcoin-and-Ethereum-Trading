@@ -37,8 +37,8 @@ def data_dir():
 
 
 def injected_dir(kind=False):
-    """False: the days of synth.yaml, True: the extra TRAIN days, "fake_breakout": the days of F8."""
-    return data_dir() / ("barstore_v2_injected" + {False: "", True: "_extra", "fake_breakout": "_fake_breakout"}[kind])
+    """False: the days of synth.yaml, True: the extra TRAIN days, "fake_breakout": the days of F8, "placebo": almost nothing planted."""
+    return data_dir() / ("barstore_v2_injected" + {False: "", True: "_extra", "fake_breakout": "_fake_breakout", "placebo": "_placebo"}[kind])
 
 
 def models_dir():

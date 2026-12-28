@@ -11,7 +11,7 @@ pytest.importorskip("xgboost")
 
 from c03.common import config
 from c03.data.barstore import write_parquet_atomic
-from c03.orderbook import build, check, detector, features, plant, rebuild, result
+from c03.orderbook import build, check, detector, diagnose, features, plant, rebuild, result
 
 BINS = config.load("orderbook")["bins_bp"]
 
@@ -71,6 +71,28 @@ def test_a_placebo_changes_almost_nothing_at_the_same_places(table):
     assert (x != y).any() and np.abs(x - y).max() <= 0.021 * max(x.max(), table.filter(like="depth_bid").sum(axis=1).max())
 
 
+def test_a_little_volume_in_an_empty_group_is_not_a_lot(table, monkeypatch):
+    """The cause that was suspected after the failed placebo: a thin group, and an order that is small against the whole book."""
+    t = table.copy()
+    t["depth_bid_1"] = t["depth_bid_1"] / 1000
+    day = plant.Day(t)
+    small = 0.02 * day.usual[0, 5000]
+    day.depth[0, 5000:5030, 1] += small
+    at = features.names().index("own_depth_1")
+    size = lambda: float(features.views(day.result())[0][0, 5010, at])
+    repaired = size()
+    monkeypatch.setenv("C03_CFG__ORDERBOOK_DETECTOR__REPAIR", "null")
+    assert abs(repaired) < 0.3 and size() > 3
+
+
+def test_diagnosis_finds_the_share_of_the_group(table):
+    changed, events = check.plant_small(table, "BTCUSDT", "2026-01-05", 0.2)
+    share = diagnose.share_of_group(table, changed, events)
+    assert ((share > 0.02) & (share < 5)).all()
+    flow = diagnose.only(table, changed, "flow")
+    assert flow.filter(like="depth").equals(table.filter(like="depth")) and flow.filter(like="added").equals(changed.filter(like="added")) and not flow.equals(table)
+
+
 DAYS = {"TRAIN": ["2026-01-05", "2026-01-15", "2026-02-05", "2026-02-15"], "TUNE": ["2026-06-05", "2026-07-05"], "TEST": ["2026-08-05", "2026-09-05"]}
 SMALL = {"SEEDS": "[0]", "VALIDATION_EVERY": "2", "DATA__COPIES": "1", "DATA__NORMAL_STRETCHES": "20", "SEQUENCE_TRANSFORMER__STEPS": "3", "SEQUENCE_TRANSFORMER__WIDTH": "8", "SEQUENCE_TRANSFORMER__LAYERS": "1",
          "SEQUENCE_TRANSFORMER__BATCH": "{normal: 8, events: 8}", "EVALUATION__BOOTSTRAP": "50"}
@@ -120,7 +142,7 @@ def test_a_left_out_pattern_leaves_no_trace(world, monkeypatch):
     n = len(data.seq["x"])
     x, pools, label = data.stretches("O2_layer")
     kept = (data.seq["pattern"] != 1).sum()
-    assert n == 72 and kept == 48 and len(pools["events"]) == 7 * kept and pools["events"].max() < len(x) and label.max() == 1
+    assert n == 144 and kept == 96 and len(pools["events"]) == 7 * kept and pools["events"].max() < len(x) and label.max() == 1
     detector.cmd_train(None)
     assert all(detector.ready(detector.folder(*m)) for m in detector.plan())
 
@@ -160,6 +182,8 @@ def test_tune_freezes_and_test_is_opened_once(world, monkeypatch, capsys):
     c["placebo"]["pass"] = True
     (result.folder() / "frozen.json").write_text(json.dumps(frozen))
     assert result.cmd_test(None) == 0
+    h = json.loads((result.folder() / "result_test.json").read_text())["H-O3"]
+    assert h["pass"] == (h["detectors"]["chosen"]["B"] >= h["detectors"]["chosen"]["A"] - 0.1) and "H-O3" in capsys.readouterr().out
     with pytest.raises(ValueError, match="already opened"):
         check.cmd_check(None)
     first = (result.folder() / "result_test.json").read_bytes()
@@ -167,6 +191,23 @@ def test_tune_freezes_and_test_is_opened_once(world, monkeypatch, capsys):
     with pytest.raises(ValueError, match="already opened"):
         result.cmd_tune(None)
     result.cmd_pack(None)
-    names = zipfile.ZipFile(world / "orderbook_l2.zip").namelist()
-    assert "models/orderbook/result_test.json" in names and not any(n.endswith(".parquet") or "scores_" in n for n in names)
+    names = zipfile.ZipFile(world / "orderbook_l2_repair1.zip").namelist()
+    assert "models/orderbook_repair1/result_test.json" in names and not any(n.endswith(".parquet") or "scores_" in n for n in names)
 
+
+
+def test_the_failed_detector_can_still_be_diagnosed(world, monkeypatch, capsys):
+    with pytest.raises(ValueError, match="before the repair"):
+        diagnose.cmd_diagnose(None)
+    monkeypatch.setenv("C03_CFG__ORDERBOOK_DETECTOR__REPAIR", "null")
+    assert result.folder().name == "orderbook" and result.settings()[:12] != "44e57379ea62"                    # the small test settings
+    detector.cmd_train(None)
+    assert result.cmd_tune(None) == 0 and check.cmd_check(None) == 0 and "H-O3" not in capsys.readouterr().out
+    assert diagnose.cmd_diagnose(None) == 0
+    r = json.loads((result.folder() / "diagnosis.json").read_text())
+    assert set(r["by_part"]) == {"all", *diagnose.PARTS} and set(r["by_size"]) == {"nothing", "0.02", "0.2"} and sum(n for _, n in r["by_share_of_group"]["0.02"].values()) == 16
+
+
+def test_the_repair_did_not_change_the_settings_of_the_failed_detector(monkeypatch):
+    monkeypatch.setenv("C03_CFG__ORDERBOOK_DETECTOR__REPAIR", "null")
+    assert result.settings()[:12] == "44e57379ea62"

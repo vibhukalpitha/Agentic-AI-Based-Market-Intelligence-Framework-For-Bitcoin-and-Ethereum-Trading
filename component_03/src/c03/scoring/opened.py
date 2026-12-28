@@ -21,17 +21,18 @@ from c03.synth import plan
 
 log = logging.getLogger("c03.scoring")
 PLANTED = {"A": (False, "A"), "B": (False, "B"), "F8 A": ("fake_breakout", "A"), "F8 B": ("fake_breakout", "B")}      # name of the set: (kind of injected days, version)
-STARTED = "test_started.json"
+PLACEBO = {v: ("placebo", v) for v in ("A02", "A20")}
+SETS, STARTED = {**PLANTED, **PLACEBO}, "test_started.json"
 
 
 # ------------------------------------------------------------------ the planted days
 def event_files(name):
-    """Event tables of the TEST days of one set; an error if a day is missing or was built with other settings."""
-    kind, version = PLANTED[name]
-    stamp = plan.settings_hash(kind)
-    files = [f for f in sorted((paths.injected_dir(kind) / version / "events").glob("*.parquet")) if features.split_of(np.array([f.stem.split("_")[1]]))[0] == "TEST"]
+    """Event tables of the planted days of one set; an error if a day is missing or was built with other settings."""
+    kind, version = SETS[name]
+    stamp, split = plan.settings_hash(kind), config.load("placebo")["split"] if kind == "placebo" else "TEST"
+    files = [f for f in sorted((paths.injected_dir(kind) / version / "events").glob("*.parquet")) if features.split_of(np.array([f.stem.split("_")[1]]))[0] == split]
     if not files:
-        raise FileNotFoundError(f"no planted TEST days ({name}): run `synth days{' --fake-breakout' if kind else ''}` first")
+        raise FileNotFoundError(f"no planted {split} days ({name}): run `synth days{' --' + kind.replace('_', '-') if kind else ''}` first")
     old = [f.name for f in files if not features.is_current(f, synth_config=stamp)]
     if old:
         raise FileNotFoundError(f"{old[0]} was built with other synth settings")
@@ -40,8 +41,8 @@ def event_files(name):
 
 def planted_days(name):
     """({(symbol, date): features of the real day before and of the planted day}, events). The features are built here, not before."""
-    kind, version = PLANTED[name]
-    store, out, days, files = str(paths.data_dir() / "barstore_v2"), paths.data_dir() / "features" / "test_opened" / (kind or "main"), {}, event_files(name)
+    kind, version = SETS[name]
+    store, out, days, files = str(paths.data_dir() / "barstore_v2"), paths.data_dir() / "features" / ("placebo" if kind == "placebo" else f"test_opened/{kind or 'main'}"), {}, event_files(name)
     for f in files:
         symbol, date = f.stem.split("_")
         features.build_injected_day(store, paths.injected_dir(kind), out, plan.settings_hash(kind), version, symbol, date)
@@ -220,6 +221,8 @@ def cmd_test(a):
     chosen = read_json(run.folder(), "refresh.json")
     if (chosen["settings"], chosen["refresh"]) != (run.settings(), refresh.settings()):
         raise ValueError("the refreshed score belongs to other settings: TEST stays closed")
+    from c03.scoring import placebo
+    placebo.require_pass()
     for name in PLANTED:
         event_files(name)                                                        # everything has to be there before anything is opened
     det, period = run.Detectors(), config.load("splits")["splits"]["TEST"]
@@ -242,8 +245,7 @@ def cmd_test(a):
     if chosen["adopted"]:
         write_json(run.folder(), "month_ranks.json", scorer.month_ranks)
     write_json(run.folder(), "result_test.json", out)
-    for t in history.tables.values():
-        t.drop(columns=[c for c in t if c.startswith("without")], inplace=True)
+    history.tables = {s: t.drop(columns=[c for c in t if c.startswith("without")]) for s, t in history.tables.items()}
     run.save_scores(history)
     det.store.clear()
     print(markdown(out))

@@ -1,7 +1,8 @@
-"""Commands: python -m c03 score <dev | refresh | test | report | pack>   (protocols S4, M4, T1)
+"""Commands: python -m c03 score <dev | refresh | placebo | test | report | pack>   (protocols S4, M4, T1)
 
   dev     choose and freeze the fused score on DEV, set the ALERT level on CAL, hypotheses H-S4 and H-S5
   refresh the same choice with models that are refreshed every month; adopted or not by the rule of protocol M4
+  placebo DEV events with almost nothing planted: TEST opens only if they are not found (protocol T1, section 5)
   test    open TEST once with the frozen settings (protocol T1, src/c03/scoring/opened.py)
   report  results/S4.md
   pack    frozen settings, results and scored minutes in one small zip for the laptop
@@ -398,8 +399,8 @@ def markdown(r):
 
 def cmd_report(a):
     """The choice without refresh, the choice with refresh, and TEST if it was opened."""
-    from c03.scoring import opened, refreshed
-    parts = [(name, show) for name, show in (("frozen.json", markdown), ("refresh.json", refreshed.markdown), ("result_test.json", opened.markdown)) if (folder() / name).exists()]
+    from c03.scoring import opened, placebo, refreshed
+    parts = [(name, show) for name, show in (("frozen.json", markdown), ("refresh.json", refreshed.markdown), ("placebo.json", placebo.markdown), ("result_test.json", opened.markdown)) if (folder() / name).exists()]
     text = "\n".join(show(read_json(folder(), name)) for name, show in parts)
     if not (folder() / "result_test.json").exists():
         text += "\nTEST has not been opened.\n"
@@ -420,9 +421,10 @@ def cmd_pack(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 score", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["dev", "refresh", "test", "report", "pack"])
+    ap.add_argument("cmd", choices=["dev", "refresh", "placebo", "test", "report", "pack"])
     a = ap.parse_args(argv)
     c03_logging.setup()
     from c03.scoring.opened import cmd_test
+    from c03.scoring.placebo import cmd_placebo
     from c03.scoring.refreshed import cmd_refresh
-    return {"dev": cmd_dev, "refresh": cmd_refresh, "test": cmd_test, "report": cmd_report, "pack": cmd_pack}[a.cmd](a)
+    return {"dev": cmd_dev, "refresh": cmd_refresh, "placebo": cmd_placebo, "test": cmd_test, "report": cmd_report, "pack": cmd_pack}[a.cmd](a)

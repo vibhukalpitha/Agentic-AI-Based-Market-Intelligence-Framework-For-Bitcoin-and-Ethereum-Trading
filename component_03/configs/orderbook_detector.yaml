@@ -30,6 +30,11 @@ evaluation:
   episode_gap_seconds: 60
   grace_seconds: 10                            # an alert this long after the end still counts: the cancellation is part of the pattern
   bootstrap: 2000
+repair:                                        # repair round 1 (protocol L2, section 6), fixed 2026-12-27 before it was trained; null = as before the repair
+  round: 1
+  floor_share: 0.1                             # a thin distance group is compared with at least this share of the usual depth near the price
+  tiny: {copies: 1, size: [0.01, 0.2]}         # planted events this small are normal in training
+  version_b: {ramp_seconds: [1, 5], unrest: 0.2, follow_seconds: [5, 15], trades: 3, max_loss: 0.1}      # another way to plant, never used in training
 candidates:                                    # channels of detectors, joined as in protocol S4
   XGB: [[xgboost]]
   SEQ: [[known]]

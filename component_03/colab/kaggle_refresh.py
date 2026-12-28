@@ -1,8 +1,9 @@
 # C03 S4 on Kaggle. JOB "test" = protocol T1: train the models of the TEST months, then open TEST once.
+# The placebo check on DEV comes first; if it fails, the job stops there and TEST stays closed.
 # JOB "refresh" = protocols M3, M4 and M5 (done on 2026-12-27; TEST is not in its data).
 # Settings on the right: Accelerator "GPU T4 x2", Internet on, input dataset c03-integrity-test (JOB "refresh": c03-integrity-work).
 # Add-ons > Secrets: KAGGLE_API_TOKEN, attached to this notebook. Never write the token into a cell.
-# Run the cell with the browser open, or with "Save Version" > "Save & Run All (Commit)". Every 20 minutes the finished models go to the private
+# Run it with "Save Version" > "Save & Run All (Commit)": the browser may be closed, and the output of such a run could always be read from Colab. Every 20 minutes the finished models go to the private
 # dataset c03-integrity-test-results. If the session is lost, run the cell again: it goes on from there. colab/kaggle_bridge.py takes everything to Drive.
 import json
 import os
@@ -22,6 +23,7 @@ CODE, DATA, OUT = "/tmp/c03_code", "/tmp/c03_data", Path("/kaggle/working")
 APP = CODE + "/component_03"
 os.environ.update(C03_RUNTIME="kaggle", C03_DATA_DIR=DATA, PYTHONUNBUFFERED="1")
 LOG = open(OUT / "c03_log.txt", "w")
+NOTEBOOK = {"refresh": "c03-refresh", "test": "c03-test"}[JOB]                               # name of this notebook
 SAVED = {"refresh": "c03-integrity-results", "test": "c03-integrity-test-results"}[JOB]      # private dataset with everything that is finished
 INPUT = {"refresh": "c03_work.bin", "test": "c03_test.bin"}[JOB]
 
@@ -101,13 +103,17 @@ def restore():
     """Finished models of a session that was lost."""
     if not TOKEN:
         return
-    got = kaggle("print('PLACE', kagglehub.dataset_download(place, force_download=True))")
-    file = next((Path(x[6:]) / "c03_results.bin" for x in got.stdout.splitlines() if x.startswith("PLACE ")), None)
-    if file and file.exists():
+    files, why = [], ""
+    for code in ("print('PLACE', kagglehub.dataset_download(place, force_download=True))", "print('PLACE', kagglehub.notebook_output_download(place.split('/')[0] + '/' + sys.argv[2], force_download=True))"):
+        got = kaggle(code, NOTEBOOK)                                                   # the dataset, or the output of an earlier "Save & Run All"
+        files += [Path(x[6:]) / "c03_results.bin" for x in got.stdout.splitlines() if x.startswith("PLACE ")]
+        why = why or got.stderr.strip()
+    file = max((f for f in files if f.exists() and (f.parent / "c03_state.json").exists()), key=lambda f: json.loads((f.parent / "c03_state.json").read_text())["when"], default=None)
+    if file:
         c03("move", "merge", "--file", str(file))
         (Path(DATA) / "models" / "moved_in.json").unlink(missing_ok=True)      # that list belongs to Drive
     else:
-        say(f"nothing saved from an earlier session ({(got.stderr.strip().splitlines() or ['empty'])[-1][:200]})\n")
+        say(f"nothing saved from an earlier session ({(why.splitlines() or ['empty'])[-1][:200]})\n")
 
 
 def prepare():
@@ -136,7 +142,7 @@ def prepare():
 
 
 STEPS = {"refresh": (("models", "relations"), ("models", "scan"), ("score", "dev"), ("models", "refresh"), ("score", "refresh"), ("score", "pack")),
-         "test": (("models", "test_months"), ("score", "test"), ("score", "pack"))}[JOB]
+         "test": (("score", "placebo"), ("models", "test_months"), ("score", "test"), ("score", "pack"))}[JOB]
 subprocess.run(["pkill", "-9", "-f", "--", "-m c03 "])      # what an earlier, stopped cell of this notebook left running
 TOKEN, SAVING, OVER = token(), threading.Lock(), threading.Event()
 

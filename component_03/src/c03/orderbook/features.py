@@ -26,8 +26,9 @@ def usual(x):
     return np.repeat(seen, c["every"], axis=0)[: len(x)]
 
 
-def _ratio(x, u):
-    return np.clip(np.log((x + 0.01 * u + 1e-9) / (u + 1e-9)), -LIMIT, LIMIT)
+def _ratio(x, u, floor=0.0):
+    """Log of the value over its usual value. The floor keeps a little volume in a nearly empty group from looking like a lot."""
+    return np.clip(np.log((x + floor + 0.01 * u + 1e-9) / (u + floor + 1e-9)), -LIMIT, LIMIT)
 
 
 def views(table):
@@ -45,8 +46,9 @@ def views(table):
         u = usual(np.concatenate([depth, waits, largest], axis=1))
         u_depth, u_wait, u_largest = np.split(u, [len(bins), len(bins) + len(zones)], axis=1)
         raw[s] = {"added": zone(added), "taken": zone(taken), "u": u_wait, "near": _ratio(waits[:, 0], u_wait[:, 0])}
+        floor = (det["repair"] or {"floor_share": 0.0})["floor_share"] * u_wait[:, :1]                       # share of the usual depth near the price
         flow = lambda x: np.log1p(np.minimum(x / (u_wait + 1e-9), 1e3))
-        side.append(np.concatenate([_ratio(depth, u_depth), _ratio(largest, u_largest), column(f"largest_{s}_bp")[:, None] / 10, flow(raw[s]["added"]), flow(raw[s]["taken"])], axis=1))
+        side.append(np.concatenate([_ratio(depth, u_depth, floor), _ratio(largest, u_largest), column(f"largest_{s}_bp")[:, None] / 10, flow(raw[s]["added"]), flow(raw[s]["taken"])], axis=1))
     bid, ask = column("bid"), column("ask")
     middle = np.log(bid + ask)
     move = np.diff(middle, prepend=middle[:1]) * 1e4

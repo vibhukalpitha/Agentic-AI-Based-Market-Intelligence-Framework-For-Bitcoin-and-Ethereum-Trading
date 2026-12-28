@@ -70,6 +70,9 @@
 | 2026-12-27 | Round 3 of S4 with refresh: refresh adopted, SEQ4AG chosen; H-S4 (5 of 6) and H-G1 passed, H-G2 and H-N1 failed | `results/S4_round3_refreshed.md`; the T-GNN is part of the score, its edges show no gain, the scan is not used |
 | 2026-12-27 | Protocol T1 fixes how TEST is opened: models of each month, F8 fake breakout as a family nobody was shown, refreshed against not refreshed | written before any TEST model or score exists; the models of 1 December 2026 become the live version |
 | 2026-12-27 | Order-book detector: SEQ chosen on TUNE (0.908 shown, 0.383 left out); three checks before TEST | rules and scan near 0 needed an explanation, and O3 was not found when left out; protocol L2, section 5 |
+| 2026-12-27 | The placebo check of the order-book detector failed (0.087 against 0.000 by chance); its TEST stays closed and repair round 1 is written before it runs (protocol L2, section 6) | a detector that finds events with almost nothing in them may have learned the planting and not the pattern |
+| 2026-12-27 | The Integrity Score gets the same placebo check on DEV before TEST (protocol T1, section 5) | its models learned from planted events too; the rule is the one of L2, not a new one |
+| 2026-12-27 | Arrays are copied before they are changed, and a replay follows the clock | the newest pandas gives read-only arrays; Windows does not wait in very short sleeps (GitHub run 18) |
 
 ## Open
 | Question | Needed by |

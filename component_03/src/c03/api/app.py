@@ -77,12 +77,14 @@ class Replays:
 
     async def _play(self, r, day, wait):
         opens = {e["start"]: e for e in day["episodes"]}
-        for m in day["minutes"]:
+        clock = asyncio.get_running_loop().time
+        begin = clock()
+        for k, m in enumerate(day["minutes"], 1):
             r["current_ts"] = m["ts"]
             self.hub._spread({"type": "minute", "data": m, "replay_id": r["replay_id"]})
             if m["ts"] in opens:
                 self.hub._spread({"type": "episode", "data": opens[m["ts"]], "replay_id": r["replay_id"]})
-            await asyncio.sleep(wait)
+            await asyncio.sleep(max(begin + k * wait - clock(), 0))           # by the clock: on Windows very short sleeps do not wait at all
         r["state"] = "finished"
 
     @staticmethod

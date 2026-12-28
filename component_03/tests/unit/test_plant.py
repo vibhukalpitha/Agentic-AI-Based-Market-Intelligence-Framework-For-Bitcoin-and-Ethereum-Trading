@@ -69,3 +69,27 @@ def test_planted_day_is_repeatable_and_inside_the_ranges(table):
     pd.testing.assert_frame_equal(a[outside], table[outside], check_dtype=False)
     values = a.drop(columns="ts_utc").to_numpy()
     assert np.isfinite(values).all() and values.min() >= 0 and set(plant.plant_day(table, "ETHUSDT", "2026-01-05", ("O3_pull",))[1].pattern) == {"O3_pull"}
+
+
+def test_version_b_plants_the_same_patterns_in_another_way(table):
+    (a, e), (b, f) = (plant.plant_day(table, "BTCUSDT", "2026-01-05", copy=201, version=v) for v in "AB")
+    pd.testing.assert_frame_equal(b, plant.plant_day(table, "BTCUSDT", "2026-01-05", copy=201, version="B")[0])
+    assert e[["start", "pattern"]].equals(f[["start", "pattern"]]) and not a.equals(b) and (f.end > f.start).all()
+    outside = np.ones(plant.DAY, bool)
+    for s, x in zip(f.start, f.end):
+        outside[s:x + 1] = False
+    pd.testing.assert_frame_equal(b[outside], table[outside], check_dtype=False)
+    values = b.drop(columns="ts_utc").to_numpy()
+    assert np.isfinite(values).all() and values.min() >= 0
+    o = f[f.pattern == "O1_spoof"].iloc[0]
+    extra = (total(b, "depth", o.side) - total(table, "depth", o.side))[o.start:o.start + o.seconds]
+    assert extra.max() > 2 and len(np.unique(extra.round(3))) > o.seconds / 2                                     # never quite still
+
+
+def test_slow_pull_balances(table):
+    day = plant.Day(table)
+    gone = np.r_[np.linspace(0.2, 0.8, 4), np.full(20, 0.8), np.linspace(0.6, 0, 4)]
+    day.pull_slowly(1, 5, 5000, gone)
+    t = day.result()
+    np.testing.assert_allclose(t["depth_ask_1"][5000:5028], 2 * (1 - gone), rtol=1e-5)
+    assert t["taken_ask_1"][5000] == pytest.approx(0.5 * 0.8 + 0.4) and t["depth_ask_1"][5028] == 2 and (t["depth_ask_10"] == 2).all()

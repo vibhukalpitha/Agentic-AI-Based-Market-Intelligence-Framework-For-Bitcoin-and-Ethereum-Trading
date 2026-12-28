@@ -73,9 +73,16 @@ def build_fake_breakout(exclude=("2023-03-24",)):
     return pd.DataFrame(_split_rows(np.random.default_rng(cfg["seed"]), cfg["split"], 0, pool, cfg["days"], cfg["versions"], cfg["seed"], "F8", {FAKE_BREAKOUT: cfg["family"]}))
 
 
+def build_placebo():
+    """The DEV events of version A once more, made so small that almost nothing is there (protocol T1, section 5)."""
+    cfg, p = config.load("placebo"), build_plan()
+    p = p[(p["split"] == cfg["split"]) & (p["version"] == "A")]
+    return pd.concat([p.assign(version=v, strength=s, event_id=p["event_id"] + f"-{v}") for v, s in cfg["strength"].items()], ignore_index=True)
+
+
 def settings_hash(extension=False):
     """Stamp of every injected file: it says which settings built it."""
     synth = config.load("synth")
-    if extension == "fake_breakout":
-        return sha256_config({"synth": synth, "fake_breakout": config.load("fake_breakout")})
+    if extension in ("fake_breakout", "placebo"):
+        return sha256_config({"synth": synth, extension: config.load(extension)})
     return sha256_config({"synth": synth, "extension": config.load("extension")} if extension else synth)

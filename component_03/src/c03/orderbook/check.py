@@ -1,16 +1,14 @@
 """Checks before TEST (protocol L2, section 5): are the simple rules treated fairly, does the detector see the pattern or only the planting, and does the output that never saw a pattern belong into the score?"""
-import copy
 import logging
 import time
 
 import numpy as np
 import pandas as pd
 
-from c03.common import config
 from c03.models import evaluate
 from c03.models.base import read_json, write_json
 from c03.orderbook import build, detector, features, result
-from c03.orderbook.plant import DAY, PATTERNS, Day, one, starts
+from c03.orderbook.plant import PATTERNS, plant_day
 from c03.scoring.fusion import Fusion, TailRank
 
 log = logging.getLogger("c03.orderbook")
@@ -21,15 +19,8 @@ NEW, MARGIN = "SEQ_U", 0.02                 # the known-pattern output, and the 
 
 def plant_small(table, symbol, date, size):
     """The events of the day at the same places, but all of one small size."""
-    day, cfg = Day(table), copy.deepcopy(config.load("orderbook"))
-    cfg["plant"]["spoof"]["size"] = cfg["plant"]["layer"]["size"] = [size, size]
-    cfg["plant"]["pull"]["share"] = [size, size]
-    day.cfg = cfg
-    rng = np.random.default_rng([cfg["seed"], int(date.replace("-", "")), config.load("data")["symbols"].index(symbol), 71])
-    rows, order = [], [PATTERNS[k % len(PATTERNS)] for k in range(cfg["plant"]["per_day"])]
-    for k, first in enumerate(sorted(starts(rng, day, len(order), cfg["plant"]["apart_minutes"] * 60))):
-        rows.append({"symbol": symbol, "date": date, "pattern": order[k], "start_minute": first, **one(rng, day, order[k], first)})
-    return day.result(), pd.DataFrame(rows).rename(columns={"end": "end_minute"})
+    changed, events = plant_day(table, symbol, date, small=[size, size])
+    return changed, events.rename(columns={"start": "start_minute", "end": "end_minute"})
 
 
 def known_score(models, table):

@@ -36,12 +36,18 @@ def cfg():
 
 def settings():
     book = config.load("orderbook")
-    own = {k: v for k, v in cfg().items() if k not in ("status", "candidates", "evaluation")}
+    own = {k: v for k, v in cfg().items() if k not in ("status", "candidates", "evaluation") and (k != "repair" or v)}
     return sha256_config({"days": build.settings(), "quality": book["quality"], "plant": book["plant"], "detector": own, "scan": config.load("scan"), "xgboost": config.load("models")["xgboost"]})
 
 
+def place():
+    """Every repair round has its own folder, so the results before it stay."""
+    r = cfg()["repair"]
+    return paths.models_dir() / (f"orderbook_repair{r['round']}" if r else "orderbook")
+
+
 def folder(name, seed=0, left_out=None):
-    return paths.models_dir() / "orderbook" / (f"without_{left_out}" if left_out else "main") / f"{name}_s{seed}"
+    return place() / (f"without_{left_out}" if left_out else "main") / f"{name}_s{seed}"
 
 
 def span():
@@ -100,8 +106,9 @@ def day_parts(job):
         rows(look_back(x[side]), rng.choice(np.flatnonzero(ok), d["normal_seconds"] // 2, replace=False), 0, -1, -1)
         seq["normal"].append(stretch(x[side], rng.choice(whole, d["normal_stretches"] // 2, replace=False), length))
         seq["scan"].append(stretch(x[side], rng.choice(whole, d["scan_seconds"] // 2, replace=False), Scan().minutes))
-    for copy in range(1, d["copies"] + 1):
-        planted, events = plant_day(table, symbol, date, copy=copy)
+    tiny = c["repair"]["tiny"] if c["repair"] else {"copies": 0, "size": None}
+    for copy, small in [(k, None) for k in range(1, d["copies"] + 1)] + [(101 + k, tiny["size"]) for k in range(tiny["copies"])]:
+        planted, events = plant_day(table, symbol, date, copy=copy, small=small)
         z, _ = features.views(planted)
         good, back = scored(z), [look_back(v) for v in z]
         for k, e in enumerate(events.itertuples()):
@@ -110,11 +117,14 @@ def day_parts(job):
             if not len(inside):
                 continue
             some = rng.choice(inside, min(len(inside), d["event_seconds"]), replace=False)
-            rows(back[own], some, 1, copy * 1000 + k, kind)
+            if small:                                                                              # nearly nothing was planted: normal
+                rows(back[own], some, 0, -1, kind)
+            else:
+                rows(back[own], some, 1, copy * 1000 + k, kind)
             rows(back[1 - own], some[: d["event_seconds"] // 4], 0, -1, kind)                       # the other side of the same event is no event
             centre = int(np.clip(rng.choice(inside), length, DAY - length))
             at = np.arange(centre - length, centre + length)
-            hit = ((at >= e.start) & (at < e.end)).astype(np.int8)
+            hit = ((at >= e.start) & (at < e.end) & (not small)).astype(np.int8)
             for s in (own, 1 - own):
                 seq["x"].append(z[s, at].astype(np.float16)[None])
                 seq["label"].append(np.where(good[at], hit if s == own else 0, -1).astype(np.int8)[None])

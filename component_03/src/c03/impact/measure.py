@@ -110,7 +110,7 @@ def controls(rng, series, starts, ends, length):
     third = np.digitize(base, np.nanquantile(base, [1 / 3, 2 / 3])).astype(float)
     third[np.isnan(base)] = np.nan
     bucket = np.arange(n) % DAY // cfg()["usual"]["bucket_minutes"]
-    weekend = series.times.dayofweek.to_numpy() >= 5
+    weekend = series.times.day_of_week.to_numpy() >= 5
     group = pd.Series(np.arange(n)).groupby([bucket, weekend, third]).indices
     out = []
     for s, e in zip(starts, ends):

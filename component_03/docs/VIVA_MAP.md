@@ -23,6 +23,7 @@
 | How are three detectors joined into one score? | `src/c03/scoring/fusion.py`, `protocols/S4_score.md` | `tests/unit/test_scoring.py` |
 | The market changes. How do the models keep up? | `src/c03/models/refresh.py`, `src/c03/scoring/refreshed.py`, `protocols/M4_refresh.md` | `test_refresh_never_sees_its_own_days` |
 | Does it work on data nobody looked at, and on a pattern nobody was shown? | `src/c03/scoring/opened.py`, `configs/fake_breakout.yaml`, `protocols/T1_test.md` | `test_test_with_the_models_of_its_months_on_another_machine`, `test_fake_breakout_breaks_the_last_hour_and_comes_back` |
+| Do the models see the pattern, or only that something was planted? | `src/c03/scoring/placebo.py`, `src/c03/orderbook/check.py`, protocols T1 section 5 and L2 sections 5 and 6 | `test_the_placebo_check_scores_like_the_history_and_closes_test`, `test_a_little_volume_in_an_empty_group_is_not_a_lot`, `test_version_b_plants_the_same_patterns_in_another_way` |
 | What does the T-GNN do without an order book? | `src/c03/models/graph.py`, `protocols/M3_graph.md` | `test_graph_looks_back_only_and_the_short_way_is_equal`, `test_every_feature_has_few_neighbours_and_no_edges_means_no_messages` |
 | How does a broken relation between features show? | `src/c03/models/comovement.py` | `test_comovement_sees_a_broken_relation_and_not_a_larger_move` |
 | What happens when scoring is stopped halfway? | `src/c03/scoring/saved.py` | `test_a_stopped_run_goes_on_and_both_outputs_need_one_pass` |

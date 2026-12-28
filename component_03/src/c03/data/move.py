@@ -52,12 +52,13 @@ def needed_for_test():
     if not integrity.active().get("adopted"):
         raise ValueError("the refreshed score is not adopted: there is nothing to do for TEST on another machine")
     root, files = paths.data_dir(), []
-    for name, (kind, version) in opened.PLANTED.items():
+    for name, (kind, version) in opened.SETS.items():
         for f in opened.event_files(name):
             symbol, date = f.stem.split("_")
             files += [f, paths.injected_dir(kind) / version / "bars_1m" / symbol / date[:4] / f.name]
             before = pd.date_range(end=pd.Timestamp(date) - pd.Timedelta(days=1), periods=CONTEXT_DAYS).strftime("%Y-%m-%d")
             files += [Path(barstore.paths(str(root / "barstore_v2"), symbol, d)[0]) for d in before]
+    files += sorted((root / "scores").glob(f"*_{config.load('splits')['splits']['CAL']['end']}.parquet"))          # untouched DEV minutes for the placebo
     return sorted({f.relative_to(root) for f in files})
 
 

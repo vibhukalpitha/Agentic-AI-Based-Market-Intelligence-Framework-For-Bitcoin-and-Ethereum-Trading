@@ -83,7 +83,7 @@ def test_controls_are_quiet_and_match_the_hour_and_the_kind_of_day():
     picks = measure.controls(np.random.default_rng(0), s, starts, ends, 30)
     assert any(len(p) for p in picks)
     for a, p in zip(starts, picks):
-        assert (p % 1440 // 30 == a % 1440 // 30).all() and ((s.times[p].dayofweek >= 5) == (s.times[a].dayofweek >= 5)).all()
+        assert (p % 1440 // 30 == a % 1440 // 30).all() and ((s.times[p].day_of_week >= 5) == (s.times[a].day_of_week >= 5)).all()
         assert not any(s.alert[max(x - 120, 0):x + 123].any() for x in p)
 
 
