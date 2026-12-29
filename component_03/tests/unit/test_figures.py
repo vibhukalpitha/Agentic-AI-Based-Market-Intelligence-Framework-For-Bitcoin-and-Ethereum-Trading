@@ -89,3 +89,13 @@ def test_months_outside_the_range_are_named_with_their_side():
     r["burden"]["months"] |= {"BTCUSDT 2025-10": 1.31, "ETHUSDT 2025-11": 0.69, "ETHUSDT 2025-12": 1.3}
     high, low = figures.months_outside(r).splitlines()[1:]
     assert high.endswith("BTCUSDT 2025-10 1.31") and low.endswith("ETHUSDT 2025-11 0.69")
+
+
+def test_the_line_under_the_title_fits_into_the_picture():
+    import matplotlib as mpl
+    curve = [0.5] * 121
+    r = {"H-R1": {"indicators": {"volume": {"times_larger": 3.0, "ci95": [1.0, 1.2], "n": 1700}}}, "curves": {"alerts": curve, "controls": curve}, "recovery": {n: {"median_recovery_minutes": 9} for n in ("alerts", "controls")}}
+    mpl.rcParams["font.family"] = "DejaVu Sans"                                                  # the font of Colab, wider than most
+    for draw, x in ((figures.impact_size, r), (figures.impact_recovery, r), (figures.test_months, result()), (figures.test_families, {**result()}), (figures.test_alerts, result())):
+        fig = draw(x)
+        assert all(t.get_window_extent(fig.canvas.get_renderer()).x1 <= fig.bbox.x1 for t in fig.texts), draw.__name__

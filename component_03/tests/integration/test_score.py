@@ -196,6 +196,33 @@ def test_test_with_the_models_of_its_months_on_another_machine(small, frozen, re
     for n in ("xgboost", "autoencoder"):
         s = np.mean([run.score_minutes(refresh.load("2024-01-29", n, k), z, about["window_minutes"]) for k in refresh.seeds(n)], axis=0)
         np.testing.assert_allclose(np.asarray(table[n])[-200:], run.TailRank(**saved["rank"][n])(s)[-200:], atol=1e-5)
+
+    # the explanations of a TEST day use the very models that scored it
+    from c03.engine import evidence
+    times, z = run.History.read("ETHUSDT", "2024-01-25", "2024-01-26")
+    saved = pd.read_parquet(next((small / "scores").glob("ETHUSDT_2024-01-25_*.parquet"))).set_index("ts_utc")["fused"]
+    ours = pd.Series(evidence.MonthScorer("2024-01-25").table(z)["fused"], index=pd.DatetimeIndex(times))[lambda s: s.index >= "2024-01-25"].dropna()
+    assert len(ours) > 1000
+    np.testing.assert_allclose(ours, saved.reindex(ours.index), atol=2e-3)
+    asked, scorer_of = set(), evidence.Planted.scorer_of
+    monkeypatch.setattr(evidence.Planted, "scorer_of", lambda self, date: asked.add(date) or scorer_of(self, date))
+    r = evidence.run_split("TEST")
+    assert r["model_version"] == "the models of each month" and r["explanations"]["events"] > 0 and "H-U1" in r["evidence"] and "H-C1" in r["similar"] and min(asked) >= "2024-01-25"
+    assert not (evidence.folder() / "part_test.json").exists() and "H-X1" in evidence.markdown(r)
+
+    # names of patterns: version B and the pattern that was never shown are asked too
+    from c03.pattern import study
+    monkeypatch.setenv("C03_CFG__PATTERN__TREES__ROUNDS", "5")
+    study.fit(*study.training_table()).save(study.folder() / study.settings(), {})
+    study.write_json(study.folder(), "frozen.json", {"settings": study.settings(), "alpha": None})
+    assert cli.main(["pattern", "test"]) == 1 and "stays closed for the names" in capsys.readouterr().out
+    study.write_json(study.folder(), "frozen.json", {"settings": study.settings(), "alpha": 0.2})
+    assert cli.main(["pattern", "test"]) == 0
+    r = json.loads((study.folder() / "result_test.json").read_text())
+    assert {"H-N1", "H-N2", "H-N3", "H-N4", "real_alerts"} <= set(r) and min(r[n]["alerts"] for n in ("A", "B", "F8")) > 0 and "H-N3" in capsys.readouterr().out
+    assert cli.main(["pattern", "dev"]) == 1
+    for f in ("result_test.json", "frozen.json"):
+        (study.folder() / f).unlink()
     close_again()
     decide(refreshed, refreshed["adopted"])
 

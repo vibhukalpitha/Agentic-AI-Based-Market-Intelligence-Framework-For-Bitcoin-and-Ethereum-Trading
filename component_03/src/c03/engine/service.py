@@ -38,7 +38,7 @@ def episode_object(r):
 
 class Service:
     def __init__(self, repo, scorer=None):
-        self.repo, self._scorer, self.live, self._libraries = repo, scorer, None, {}
+        self.repo, self._scorer, self.live, self._libraries, self._namer = repo, scorer, None, {}, None
 
     @property
     def scorer(self):
@@ -115,6 +115,27 @@ class Service:
     def explain(self, symbol, at):
         m = minute_number(at)
         return self._kept("explain", f"{symbol}-{m}", lambda: {k: v for k, v in shapley.explain(self.scorer, self._window(symbol, m)).items() if k in ("groups", "models")})
+
+    def pattern(self, alert_id):
+        """The closest known pattern of an alert. While the alert is open the answer can still change."""
+        from c03.pattern import namer, study
+        e = self._episode(alert_id)
+        if self._namer is None:
+            choice = study.frozen()
+            if choice is None or choice["alpha"] is None:
+                raise NotReady("the names of the patterns are not released yet")
+            self._namer = namer.Namer.load(study.folder() / choice["settings"]), choice["alpha"], choice["settings"]
+        last = e["end_ts"]
+        if last is None:                                                      # still open: up to now, or to the next alert if the service was stopped in between
+            last = min([e["start_ts"] + 1440, *(x["start_ts"] - 1 for x in self.repo.episodes(e["symbol"], e["start_ts"], e["start_ts"] + 1440) if x["start_ts"] > e["start_ts"])])
+        rows = self.repo.minutes(e["symbol"], e["start_ts"], last + 1)
+        m = rows[namer.asked_minute([np.nan if r["p_value"] is None else r["p_value"] for r in rows], [r["state"] == "ALERT" for r in rows])]["ts"]
+
+        def compute():
+            x = namer.describe(self._window(e["symbol"], m, namer.look_back())[None], [m])
+            name = self._namer[0].name(x, self._namer[1])[0]
+            return {"alert_id": alert_id, "pattern": name, "label": namer.label(name), "at": text(m)}
+        return self._kept("pattern", f"{alert_id}-{m}-{self._namer[2]}", compute)
 
     def _library(self, symbol):
         if symbol not in self._libraries:

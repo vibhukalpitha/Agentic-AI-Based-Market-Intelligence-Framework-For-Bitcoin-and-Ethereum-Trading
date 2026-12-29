@@ -1,4 +1,4 @@
-# C03 API contract v1.0 (DRAFT, until the team confirms it)
+# C03 API contract v1.1 (DRAFT, until the team confirms it)
 
 REST prefix `/api/c03`, WebSocket `/ws/c03/stream`, port 8003. JSON, times in UTC as `2026-09-02T12:29:00Z`.
 Adding fields is allowed in v1.x. Removing or renaming a field or route needs v2.0.
@@ -23,6 +23,7 @@ Adding fields is allowed in v1.x. Removing or renaming a field or route needs v2
 | GET `/day` | `symbol`, `date` | `{symbol, date, minutes: [Minute], episodes: [Episode]}` |
 | GET `/reliability` | `symbol`, `at` | `{evidence_level, checks: {rare, lasting, models_agree, data_clean}, decision, p_value}` |
 | GET `/explain` | `symbol`, `at` | `{groups: [{id, label, contribution, share}], models: [{id, share}]}` |
+| GET `/pattern` | `alert_id` | `{alert_id, pattern, label, at}`; new in 1.1; `pattern` is `null` and `label` is `No clear match` when the alert looks like none of the known patterns or like several |
 | GET `/similar` | `symbol`, `at`, `k` (default 5, at most 20) | `{items: [{start, end, closeness, highest_state, followed: {return, volatility, recovery_minutes}}]}` |
 | GET `/model-info` | | `{model_version, config_hash, trained_until, limitations: [text]}` |
 | GET `/impact` | `alert_id` | `{alert_id, level, recovered, recovery_minutes, indicators: [Indicator]}` |
@@ -39,10 +40,12 @@ Adding fields is allowed in v1.x. Removing or renaming a field or route needs v2
 - `evidence_level`: `LIMITED`, `MODERATE`, `STRONG`; `decision`: `normal`, `cannot_tell`, `abnormal`
 - `recovered: false` with `recovery_minutes: null` means recovery was not seen in the horizon, or a new alert started
 
+- `pattern`: `F1_pump_dump`, `F2_wash`, `F3_rush_burst`, `F4_sweep`, `F5_contextual`, `F6_drift` or `null`; show `label`. It means "looks like", never "is". `at` is the minute that was looked at; while an alert is open the answer can change
+
 ## WebSocket
 One message per finished minute and symbol: `{"type": "minute", "data": Minute}`. When an episode opens, changes or closes: `{"type": "episode", "data": Episode}`.
 Messages of a replay also carry `replay_id`; live messages do not.
 
 ## Limits
-`/bars`, `/windows`: at most 31 days in one request. `/explain`, `/similar` and `/impact` are computed once per minute or alert and then kept. `NOT_READY` (503): the data for the answer is still being built, ask again later.
+`/bars`, `/windows`: at most 31 days in one request. `/explain`, `/pattern`, `/similar` and `/impact` are computed once per minute or alert and then kept. `NOT_READY` (503): the data for the answer is still being built, ask again later.
 The series of `/impact` is a ratio: 1 = usual for this market and this hour, so `usual` is always 1. The machine-readable form of this contract is `/api/c03/openapi.json`; a copy is kept in `tests/contract/openapi_v1.json` and a test compares them.

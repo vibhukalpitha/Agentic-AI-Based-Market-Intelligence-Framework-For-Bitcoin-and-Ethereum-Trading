@@ -68,6 +68,9 @@ def main(argv=None):
         if argv[:1] == ["evidence"]:
             from c03.engine import evidence
             return evidence.main(argv[1:])
+        if argv[:1] == ["pattern"]:
+            from c03.pattern import study
+            return study.main(argv[1:])
         if argv[:1] == ["publish"]:
             from c03.engine import publish
             return publish.main(argv[1:])
@@ -87,11 +90,12 @@ def main(argv=None):
         sub.add_parser("orderbook", help="rebuilt order books, one row per second (protocol L2): plan, days, verify, train, tune, check, diagnose, arms, test, pack")
         sub.add_parser("impact", help="impact of alerts and time back to usual (protocol R1): dev, test, report")
         sub.add_parser("evidence", help="explanation, evidence level and similar moments (protocol E1): dev, test, report")
+        sub.add_parser("pattern", help="which known pattern an alert looks like (protocol N1): dev, test, report")
         sub.add_parser("figures", help="draw the stored results as pictures")
         sub.add_parser("publish", help="fill the database from the scored history")
         sub.add_parser("retrain", help="new model version for a month, checked against the live one before it is released (protocol M7)")
         sub.add_parser("versions", help="model versions: list, activate, rollback")
-        p = sub.add_parser("serve", help="API and WebSocket of contract v1.0")
+        p = sub.add_parser("serve", help="API and WebSocket of contract v1.1")
         p.add_argument("--host", default="127.0.0.1")
         p.add_argument("--port", type=int, default=config.load("api")["port"])
         p.add_argument("--live", action="store_true", help="also score live trades of Binance, minute by minute")

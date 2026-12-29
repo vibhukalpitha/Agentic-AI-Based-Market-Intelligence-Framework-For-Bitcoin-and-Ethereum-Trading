@@ -43,11 +43,16 @@
 | How were the order-book days chosen? | `src/c03/orderbook/build.py` `plan` | `test_plan_is_fixed_and_covers_all_splits` |
 | How does the work move to another machine without opening TEST? | `src/c03/data/move.py` | `test_the_work_moves_to_another_machine_and_back` |
 | Why a transformer and not only XGBoost? | `protocols/M2_unseen.md`, `xgboost_disturbed` in `unseen.py` | |
-| How strong is the effect of an alert, and how long until the market is back to usual? | `src/c03/impact/measure.py`, `survival.py`, `protocols/R1_impact.md` | `test_planted_recovery_time_comes_back`, `test_survival_curve_counts_censored_cases` |
+| How strong is the effect of an alert, and how long until the market is back to usual? | `src/c03/impact/measure.py`, `survival.py`, `protocols/R1_impact.md`, `results/S7_impact.md` | `test_planted_recovery_time_comes_back`, `test_survival_curve_counts_censored_cases` |
 | Do alerts with more evidence have a larger impact, and what happens to spread and depth? | `src/c03/impact/links.py`, protocol R1 (H-R2, H-R4) | `test_more_evidence_and_larger_impact_go_together`, `test_spread_and_depth_are_measured_on_order_book_days_only` |
 | How do you know the measured impact is not there on quiet days too? | `impact/run.py` `placebo`, `measure.py` `controls` | `test_quiet_moments_have_no_impact_and_the_daily_pattern_is_gone` |
 | Why did the system raise this alert? | `src/c03/explain/shapley.py`, `protocols/E1_evidence.md` part A | `test_contributions_are_exact_and_add_up` |
 | How sure is an alert? | `src/c03/uncertainty/evidence.py`, E1 part B | `test_evidence_level_counts_the_checks` |
+| How does the system say which manipulation pattern an alert looks like? | `src/c03/pattern/namer.py`, `protocols/N1_pattern_name.md` | `test_clear_patterns_get_their_name_and_normal_minutes_none` |
+| What if it looks like none of them? | `src/c03/pattern/namer.py` `names_at` (conformal, one pattern has to be left) | `test_a_pattern_that_was_never_shown_gets_no_name`, H-N3 |
+| TEST was already opened: what does the result of the names count for? | `protocols/N1_pattern_name.md`, "What TEST can and cannot count for" | - |
+| Are the explanations judged by models that already know the TEST months? | `src/c03/engine/scorer.py` `MonthScorer`, `src/c03/engine/evidence.py`, E1 "Additions" | `test_test_with_the_models_of_its_months_on_another_machine` |
+| Why did BTC get no ALERT on 5 August 2024? | `src/c03/figures.py` `event_ranks`, `results/S4_test.md` | `results/S4_test.md`, "Three known market events" |
 | Did this happen before? Can a neighbour come from the future? | `src/c03/similar/index.py`, E1 part C | `test_neighbours_come_from_the_past_of_the_same_coin_and_stay_apart` |
 | What is a model version, and can it change after its release? | `src/c03/engine/bundle.py`, `registry.py` | `test_a_changed_detector_is_refused_and_versions_are_never_rewritten` |
 | How are the models retrained, and what if the new one is worse? | `src/c03/engine/retrain.py`, `protocols/M7_release.md` | `test_retraining_makes_a_checked_version_and_leaves_confirmed_alerts_out`, `test_versions_switch_and_go_back` |

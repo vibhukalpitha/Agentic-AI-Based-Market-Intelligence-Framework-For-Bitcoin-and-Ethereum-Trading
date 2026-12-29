@@ -38,5 +38,13 @@ Test: a planted DEV event asks; the library holds the planted TRAIN events, each
 
 If H-C1 fails, the description without learning is used. Wording for users: context, not a forecast. The time warping distance of the master report is left out: too slow for every minute of five years.
 
+## Additions of 2026-12-28, before the code ran on any real minute
+Reading the code again after TEST of the score was opened showed three gaps. The settings, the hypotheses and their limits stay as they are.
+- **TEST uses the models of each event's own month** (`MonthScorer`), exactly those that scored it on 28 December. The released version of 1 December 2026 took its recent normal minutes from November 2026, so it is not a fair judge of the TEST months.
+- **DEV uses the released version**, because no ranks were stored for the months of DEV. It knows normal minutes of later months; DEV is therefore only the rehearsal and TEST counts, as written at the top.
+- **The week before a planted day is scored by the same models as the day itself.** On TEST these are the stored scores. On DEV that week is computed again with the released version; before, scores of two model versions would have been mixed in one p-value. The ALERT level of a minute stays the stored one.
+- **Similar moments on TEST** are described by the models of October 2025, the first month, which saw no TEST day.
+- Finished parts are stored, so a stopped run goes on. A result that exists is not computed again.
+
 ## Result
 Not run yet: needs the frozen score.

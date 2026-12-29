@@ -195,7 +195,7 @@ def impact_recovery(r):
     ax.set(xlim=(0, len(v) - 1), xlabel="Minutes after the end")
     share_axis(ax.yaxis, ax.set_ylim)
     ax.legend(loc="lower right")
-    heading(fig, "How long until the market is back to usual?", "Share that is calm again in volatility, volume and price move (Kaplan-Meier; a new alert or missing data is counted as open).")
+    heading(fig, "How long until the market is back to usual?", "Share of moments that are calm again in volatility, volume and price move (Kaplan-Meier).")
     return fig
 
 

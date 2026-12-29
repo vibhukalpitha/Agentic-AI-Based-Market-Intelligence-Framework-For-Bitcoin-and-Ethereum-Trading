@@ -1,4 +1,4 @@
-"""Contract v1.0 over HTTP and WebSocket, and the live engine minute by minute, on the made-up market."""
+"""Contract v1.1 over HTTP and WebSocket, and the live engine minute by minute, on the made-up market."""
 import json
 
 import numpy as np
@@ -45,7 +45,7 @@ def test_openapi_is_the_stored_contract(client):
 
 
 def test_every_route_answers_in_the_agreed_form(client):
-    assert client.ask("/health").json() == {"status": "ok", "version": "0.1.0", "contract_version": "1.0", "live": False}
+    assert client.ask("/health").json() == {"status": "ok", "version": "0.1.0", "contract_version": "1.1", "live": False}
     alerts = client.ask("/alerts", start=START, end=END).json()["items"]
     assert len(alerts) > 3 and set(alerts[0]) == {"alert_id", "symbol", "start", "end", "state", "lowest_score", "evidence_level", "recovered", "recovery_minutes", "impact_level"}
     a = next(x for x in alerts if x["start"] > "2024-01-20")
@@ -70,6 +70,23 @@ def test_every_route_answers_in_the_agreed_form(client):
     assert {"model_version", "config_hash", "trained_until", "limitations"} == set(client.ask("/model-info").json())
     c = client.post(client.base + "/confirm", json={"alert_id": a["alert_id"], "answer": "manipulation"})
     assert c.json() == {"alert_id": a["alert_id"], "answer": "manipulation"}
+
+
+def test_an_alert_gets_the_name_of_a_pattern_once_names_are_released(client, monkeypatch):
+    from c03.models.base import write_json
+    from c03.pattern import namer, study
+    monkeypatch.setenv("C03_CFG__PATTERN__TREES__ROUNDS", "5")
+    (study.folder() / "frozen.json").unlink(missing_ok=True)
+    alerts = [a["alert_id"] for a in client.ask("/alerts", start="2024-01-20T00:00:00Z", end=END).json()["items"]]
+    assert client.ask("/pattern", alert_id=alerts[0]).status_code == 503
+    study.fit(*study.training_table()).save(study.folder() / study.settings(), {})
+    write_json(study.folder(), "frozen.json", {"settings": study.settings(), "alpha": 0.2})
+    for a in alerts[:5]:
+        r = client.ask("/pattern", alert_id=a).json()
+        assert set(r) == {"alert_id", "pattern", "label", "at"} and r["label"] == namer.label(r["pattern"]) and client.ask("/status", symbol=a[:7], at=r["at"]).json()["state"] == "ALERT"
+        assert r == client.ask("/pattern", alert_id=a).json()
+    assert client.ask("/pattern", alert_id="x").status_code == 404
+    (study.folder() / "frozen.json").unlink()
 
 
 def test_no_data_has_no_numbers(client):

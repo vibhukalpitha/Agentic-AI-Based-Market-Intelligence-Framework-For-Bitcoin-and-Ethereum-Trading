@@ -70,6 +70,22 @@ def test_evidence_command_measures_dev_and_keeps_test_closed(small, frozen, scor
     registry.rollback()
 
 
+def test_pattern_names_are_measured_on_dev_and_keep_test_closed(small, frozen, scorer, full, monkeypatch, capsys):
+    from c03.engine import registry
+    from c03.pattern import namer, study
+    registry.activate("full", "test")
+    monkeypatch.setenv("C03_CFG__PATTERN__TREES__ROUNDS", "5")
+    assert cli.main(["pattern", "dev"]) == 0
+    r = json.loads((study.folder() / "result_dev.json").read_text())
+    assert r["H-N1"]["alerts"] > 0 and set(r["alphas"]) == {"0.05", "0.1", "0.2"} and r["real_alerts"]["alerts"] > 0 and namer.NO_MATCH in r["real_alerts"]["names"]
+    assert {"classifier", "vote, without learning", "vote, learned space", "always the most frequent"} == set(r["forced"]) and study.frozen()["alpha"] == r["alpha"]
+    assert "H-N1" in capsys.readouterr().out
+    monkeypatch.setattr(study, "measure_dev", lambda: pytest.fail("computed a second time"))
+    assert cli.main(["pattern", "dev"]) == 0
+    assert cli.main(["pattern", "test"]) == 1 and "TEST stays closed" in capsys.readouterr().out
+    registry.rollback()
+
+
 def test_retraining_makes_a_checked_version_and_leaves_confirmed_alerts_out(small, frozen, full, monkeypatch, capsys):
     from c03.engine import bundle, registry, retrain
     from c03.models import refresh

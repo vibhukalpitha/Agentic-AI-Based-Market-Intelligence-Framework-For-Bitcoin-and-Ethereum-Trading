@@ -1,21 +1,29 @@
-"""Tests of explanation, evidence level and similar moments on planted events: python -m c03 evidence dev | test | report (protocol E1)."""
+"""Tests of explanation, evidence level and similar moments on planted events: python -m c03 evidence dev | test | report (protocol E1).
+
+On TEST every day is judged by the models of its own month, as when TEST was opened. Finished parts are kept, so a stopped run goes on.
+"""
 import argparse
+import logging
+import time
 
 import numpy as np
 import pandas as pd
 
 from c03.common import config, paths
+from c03.common import logging as c03_logging
 from c03.common.hashing import sha256_config
 from c03.engine import registry
+from c03.engine.scorer import MonthScorer
 from c03.explain import shapley
 from c03.features.trade_features import feature_names
-from c03.models import evaluate
+from c03.models import evaluate, refresh
 from c03.models.base import read_json, squash, write_json
 from c03.scoring import integrity
 from c03.similar import index as similar
 from c03.uncertainty import evidence
 
 STRETCH = 96
+log = logging.getLogger("c03.engine")
 
 
 def folder():
@@ -31,32 +39,50 @@ def ci(values, dates):
 
 
 class Planted:
-    """Planted days of one split beside the real days they were planted into, scored by the released model version."""
+    """Planted days of one split beside the real days they were planted into. scorer: one model version for all days; None: the models of each month. kind: other planted days than the main ones."""
 
-    def __init__(self, split, scorer):
-        self.scorer, self.names = scorer, feature_names()
+    def __init__(self, split, scorer=None, version="A", kind=None):
+        self.scorer, self.names, self.by_month = scorer, feature_names(), {}
         self.days, events, first = {}, [], []
-        for f in sorted((paths.data_dir() / "features" / "injected" / "A").glob("*.parquet")):
+        place = paths.data_dir() / "features" / (f"test_opened/{kind or 'main'}/injected" if split == "TEST" else "injected") / version      # planted TEST days have features only since TEST was opened
+        for f in sorted(place.glob("*.parquet")):
             symbol, date = f.stem.split("_")
             s = config.load("splits")["splits"][split]
             if s["start"] <= date <= s["end"]:
                 first.append((symbol, date, f))
         if not first:
-            raise FileNotFoundError(f"no planted days of {split} in {paths.data_dir() / 'features' / 'injected' / 'A'}")
+            raise FileNotFoundError(f"no planted days of {split} in {place}")
         for symbol, date, f in first:
             start = pd.Timestamp(date, tz="UTC")
             real = pd.read_parquet(paths.data_dir() / "features" / f"{symbol}.parquet", filters=[("ts_utc", ">=", start - pd.Timedelta(minutes=200)), ("ts_utc", "<", start + pd.Timedelta(days=1))])[self.names].to_numpy(np.float32)
             t = pd.read_parquet(f)
             z = np.concatenate([real[:200], t[self.names].to_numpy(np.float32)])
-            self.days[symbol, date] = {"z": z, "real": real, "score": None}
-            place = next(p for p in (paths.injected_dir(x) / "A" / "events" / f.name for x in (False, True)) if p.exists())
+            self.days[symbol, date] = {"z": z, "real": real, "score": None, "week": None}
+            place = next(p for p in (paths.injected_dir(x) / version / "events" / f.name for x in ((kind,) if kind else (False, True))) if p.exists())
             events.append(pd.read_parquet(place))
         self.events = pd.concat(events, ignore_index=True)
 
-    def score(self):
-        for d in self.days.values():
+    def scorer_of(self, date):
+        if self.scorer:
+            return self.scorer
+        s = config.load("splits")["splits"]
+        month = str(refresh.month_of([date], refresh.months(s["DEV"]["start"], s["TEST"]["end"]))[0])
+        if month not in self.by_month:
+            self.by_month[month] = MonthScorer(month)
+        return self.by_month[month]
+
+    def score(self, week=False):
+        """week: also the real days before each planted day by the same models, as the reference of its p-values."""
+        t0, before = time.time(), config.load("scoring")["reference_days"]
+        for k, ((symbol, date), d) in enumerate(self.days.items(), 1):
             if d["score"] is None:
-                d["score"] = self.scorer.table(d["z"], first=200)
+                d["score"] = self.scorer_of(date).table(d["z"], first=200)
+            if week and d["week"] is None:
+                start = pd.Timestamp(date, tz="UTC")
+                z = pd.read_parquet(paths.data_dir() / "features" / f"{symbol}.parquet", filters=[("ts_utc", ">=", start - pd.Timedelta(minutes=before * 1440 + 200)), ("ts_utc", "<", start)])[self.names].to_numpy(np.float32)
+                d["week"] = self.scorer_of(date).table(z)["fused"][-before * 1440:]
+            if k % 5 == 0 or k == len(self.days):
+                log.info("scored %d of %d planted days, about %.0f minutes left", k, len(self.days), (time.time() - t0) / k * (len(self.days) - k) / 60)
         return self
 
     def best_minutes(self):
@@ -92,15 +118,21 @@ def random_transformer(scorer):
 
 
 def test_explanations(planted):
-    cfg, sc = config.load("evidence")["explain"], planted.scorer
+    cfg = config.load("evidence")["explain"]
     at = planted.best_minutes()
     pick = np.flatnonzero(at >= 0)
     if len(pick) > cfg["events"]:
         pick = np.sort(np.random.default_rng(0).choice(pick, cfg["events"], replace=False))
-    background, rows, top = sc.background, [], lambda c: max(c, key=c.get)
-    two = random_transformer(sc) if "sequence_transformer" in sc.detectors else None
-    for i in pick:
+    rows, pairs, t0, top = [], {}, time.time(), lambda c: max(c, key=c.get)
+    for k, i in enumerate(pick, 1):
         e = planted.events.iloc[i]
+        sc = planted.scorer_of(e.date)
+        background = sc.background
+        if id(sc) not in pairs:
+            pairs[id(sc)] = random_transformer(sc) if "sequence_transformer" in sc.detectors else None
+        two = pairs[id(sc)]
+        if k % 20 == 0:
+            log.info("explained %d of %d events, about %.0f minutes left", k, len(pick), (time.time() - t0) / k * (len(pick) - k) / 60)
         w = planted.window(e, at[i])[-sc.minutes:]
         v = shapley.values(sc.fused, w, background[::2])
         c, again = shapley.shapley(v), shapley.shapley(shapley.values(sc.fused, w, background[1::2]))
@@ -138,20 +170,25 @@ def past_scores(symbol):
     return pd.concat(parts, ignore_index=True).drop_duplicates("ts_utc").sort_values("ts_utc", ignore_index=True)
 
 
-def test_levels(planted):
-    """H-U1 on the planted days: every episode with its evidence level, and whether it touches an event."""
-    sc, week = config.load("scoring"), config.load("scoring")["reference_days"] * 1440
-    real, rows, grace = {s: past_scores(s) for s in config.load("data")["symbols"]}, [], config.load("models")["evaluation"]["grace_minutes"]
-    levels = integrity.active()["levels"]
+def planted_states(planted):
+    """Every planted day that can be judged: (coin, date, its table, p-values, states)."""
+    week, levels, real = config.load("scoring")["reference_days"] * 1440, integrity.active()["levels"], {s: past_scores(s) for s in config.load("data")["symbols"]}
     for (symbol, date), d in planted.days.items():
         t, start = real[symbol], pd.Timestamp(date, tz="UTC")
         at = np.searchsorted(t["ts_utc"], start)
-        p = integrity.p_values(np.r_[t["fused"].to_numpy()[max(at - week, 0):at], d["score"]["fused"]])[-1440:]
+        before = t["fused"].to_numpy()[max(at - week, 0):at] if d["week"] is None else d["week"]
+        p = integrity.p_values(np.r_[before, d["score"]["fused"]])[-1440:]
         alert = t["alert"].to_numpy()[at:at + 1440]
         if len(alert) < 1440 or np.isnan(p).all():
             continue
-        state = integrity.states(p, alert, alert * levels["watch"] / levels["alert"])
-        ranks = {n: d["score"][n] for n in planted.scorer.fusion.inputs}
+        yield symbol, date, d, p, integrity.states(p, alert, alert * levels["watch"] / levels["alert"])
+
+
+def test_levels(planted):
+    """H-U1 on the planted days: every episode with its evidence level, and whether it touches an event."""
+    sc, rows, grace = config.load("scoring"), [], config.load("models")["evaluation"]["grace_minutes"]
+    for symbol, date, d, p, state in planted_states(planted):
+        ranks = {n: d["score"][n] for n in planted.scorer_of(date).fusion.inputs}
         level = evidence.level(evidence.checks(p, state, ranks, ~np.isnan(d["score"]["fused"])))
         inside = np.zeros(1440, bool)
         for e in planted.events[(planted.events["symbol"] == symbol) & (planted.events["date"] == date)].itertuples():
@@ -173,9 +210,9 @@ def test_levels(planted):
     return out | {"H-U1": {"difference_ci95": limits, "pass": bool(limits[0] > 0 and middle)}}
 
 
-def test_similar(planted, library):
-    """H-C1. library: planted TRAIN days."""
-    cfg, sc, rng = config.load("evidence")["similar"], planted.scorer, np.random.default_rng(0)
+def test_similar(planted, library, sc):
+    """H-C1. library: planted TRAIN days; sc: the models that describe the stretches."""
+    cfg, rng = config.load("evidence")["similar"], np.random.default_rng(0)
     asks, answers = planted.best_minutes(), library.events["end_minute"].to_numpy() - 1                     # the library shows every event to its end
     windows = lambda p, at: np.stack([p.window(e, m) for e, m in zip(p.events.itertuples(), at) if m >= 0])
     answers = np.array([m if np.isfinite(library.window(e, m)).all() else -1 for e, m in zip(library.events.itertuples(), answers)])
@@ -213,10 +250,22 @@ def normal_stretches(n, rng):
 
 
 def run_split(split):
-    scorer = registry.current()
-    planted = Planted(split, scorer).score()
-    r = {"split": split, "settings": settings(), "model_version": scorer.about["version"], "explanations": test_explanations(planted), "evidence": test_levels(planted), "similar": test_similar(planted, Planted("TRAIN", scorer))}
+    monthly = split == "TEST" and bool(integrity.active().get("adopted"))
+    planted = Planted(split, None if monthly else registry.current())
+    name = "the models of each month" if monthly else planted.scorer.about["version"]
+    r = {"split": split, "settings": settings(), "model_version": name}
+    keep = f"part_{split.lower()}.json"
+    if (folder() / keep).exists() and {k: read_json(folder(), keep).get(k) for k in r} == r:
+        r = read_json(folder(), keep)
+    planted.score(week=not monthly)                                      # the stored scores of TEST come from the same months; those of DEV do not come from the released version
+    describe = planted.scorer_of(config.load("splits")["splits"][split]["start"])                                       # on TEST: models that have seen no day of TEST
+    for part, measure in (("explanations", lambda: test_explanations(planted)), ("evidence", lambda: test_levels(planted)), ("similar", lambda: test_similar(planted, Planted("TRAIN", describe), describe))):
+        if part not in r:
+            r[part] = measure()
+            write_json(folder(), keep, r)
+            log.info("%s of %s are measured", part, split)
     write_json(folder(), f"result_{split.lower()}.json", r)
+    (folder() / keep).unlink()
     return r
 
 
@@ -236,6 +285,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 evidence")
     ap.add_argument("cmd", choices=["dev", "test", "report"])
     a = ap.parse_args(argv)
+    c03_logging.setup()
     try:
         if a.cmd == "test" and not (integrity.folder() / "result_test.json").exists():
             raise ValueError("the score was not opened on TEST yet: TEST stays closed")

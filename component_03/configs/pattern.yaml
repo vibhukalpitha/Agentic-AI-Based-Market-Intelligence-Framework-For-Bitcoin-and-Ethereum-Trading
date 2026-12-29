@@ -1,0 +1,16 @@
+status: frozen          # frozen 2026-12-28 with protocol N1, before its first run
+labels:                 # what a user reads; the order-book patterns are added when their detector passed its own TEST
+  F1_pump_dump: Pump-and-dump-like
+  F2_wash: Wash-trading-like
+  F3_rush_burst: Rush-order-burst-like
+  F4_sweep: Liquidity-sweep-like
+  F5_contextual: Unusual-hour-activity-like
+  F6_drift: Slow-price-drift-like
+look_back: {last: 1, short: 5, middle: 15, long: 60}      # minutes that are summed up
+normal: {random: 6000, busy: 6000, busy_share: 0.02}      # untouched TRAIN minutes, half of them from the busiest 2%
+folds: 5                                                  # whole days stay together
+trees: {rounds: 200, max_depth: 4, learning_rate: 0.1, subsample: 0.8, colsample_bytree: 0.5, min_child_weight: 5}
+alphas: [0.05, 0.1, 0.2]                                  # error rate per pattern; one is chosen on DEV
+min_right: 0.8                                            # share of right names among all names that are shown
+neighbours: 5                                             # comparison: vote of the similar moments
+max_real_alerts: 2000

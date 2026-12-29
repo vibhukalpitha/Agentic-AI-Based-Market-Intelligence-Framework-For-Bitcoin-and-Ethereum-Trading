@@ -1,6 +1,8 @@
 """Scores minutes with one released model version. Used by the explanations, the live service and the release checks."""
 import numpy as np
+import pandas as pd
 
+from c03.common import config
 from c03.engine import bundle
 from c03.features import build as features
 from c03.models.base import read_json
@@ -24,6 +26,9 @@ class Scorer:
                 if fingerprint(folder / "detectors" / s["folder"]) != s["fingerprint"]:
                     raise ValueError(f"{folder / 'detectors' / s['folder']} was changed after the release")
             self.detectors[name] = [load_detector(name, folder / "detectors" / s["folder"]) for s in seeds]
+        self.prepare()
+
+    def prepare(self):
         self.rank = {n: TailRank(**r) for n, r in self.about["rank"].items()}
         self.fusion, self.levels = Fusion.from_dict(self.about["fusion"]), self.about["levels"]
         look_back = {n: getattr(m[0], "minutes", None) or self.about["window_minutes"] for n, m in self.detectors.items()}
@@ -62,3 +67,31 @@ class Scorer:
                 out[n][e - first] = r[n]
             out["fused"][e - first] = self.fusion(r)
         return out
+
+
+class MonthScorer(Scorer):
+    """The score as it was in one month of the monthly refresh. Nobody released it as a version; its ranks and fusion were stored when TEST was opened.
+
+    Without stored ranks (the months of DEV) only the detectors themselves can be used.
+    """
+
+    def __init__(self, month):
+        from c03.models import refresh, scan
+        from c03.scoring import integrity
+        from c03.scoring.fusion import detectors_of
+        score, self.month = integrity.active(), month
+        stored = read_json(integrity.folder(), "month_ranks.json").get(month) if (integrity.folder() / "month_ranks.json").exists() else None
+        channels = score["candidates"][score["chosen"]]["channels"]
+        self.detectors = {n: [scan.load(month)] if n == "scan" else [refresh.load(month, n, k) for k in refresh.seeds(n)] for n in detectors_of(channels)}
+        self.about = {"version": f"month {month}", "features": features.settings_hash(), "levels": score["levels"], "window_minutes": read_json(refresh.train.round_folder(), "result_M1.json")["window_minutes"],
+                      **(stored or {"rank": {}, "fusion": Fusion(channels).to_dict()})}
+        self.prepare()
+        self._background = None
+
+    @property
+    def background(self):
+        """Normal stretches of the days before the month."""
+        if self._background is None:
+            until = f"{pd.Timestamp(self.month) - pd.Timedelta(days=1):%Y-%m-%d}"
+            self._background = bundle.draw_background(until, config.load("unseen")["sequence_transformer"]["minutes"], config.load("evidence")["explain"]["background"] * 2)[:, -self.minutes:]
+        return self._background

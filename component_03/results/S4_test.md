@@ -60,4 +60,6 @@ ALERT minutes of the day, and of the same weekday one week before. These are eve
 | 2025-10-10 (TEST) | record wave of liquidations | 39 (before: 4) | 59 (before: 6) |
 
 - The picture is mixed. On 2025-10-10 both coins are in ALERT during the crash. On 2024-08-05 only ETH is; BTC falls by about 15% and reaches only WATCH. On 2025-02-21 the alerts are in the morning, none during the fall in the afternoon.
-- Why BTC stays above the ALERT level on 2024-08-05 has not been checked. `c03 figures` now prints the largest rank of every detector on these days, so that it can be.
+- Why BTC gets no ALERT on 2024-08-05: a near miss. Its smallest p-value is 0.0037, the ALERT level is 0.0034. The fused score reaches 1.35, and 38 minutes of the week before were as high or higher; on ETH it reaches 2.56 and no minute of the week before does.
+  Single detectors do react on BTC (largest rank of the day: known patterns 3.2, T-GNN 3.1, unknown patterns 3.0, autoencoder 2.2, XGBoost 2.2, co-movement 1.7), but these maxima need not be in the same minute, and the score is a mean over detectors, so it stays low when they do not agree at the same time.
+  Two things of the design meet here: the score wants agreement, and "rare" is judged against the last 7 days, so a loud week hides a loud day. What made those 38 minutes loud was not looked at. Nothing is changed for one day that is known by name.

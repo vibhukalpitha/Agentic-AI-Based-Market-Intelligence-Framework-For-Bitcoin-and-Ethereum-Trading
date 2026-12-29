@@ -41,5 +41,15 @@ The code for H-R2 and H-R4 was still missing. How they are measured (`src/c03/im
 
 **Limits:** the score reacts to volume and price itself, so part of H-R1 is there by construction; the size and the time back to usual are the results, not the fact that alerts are loud. An association is no cause. Volume may contain wash trades.
 
-## Result
-Not run yet: needs the frozen score.
+## Result (2026-12-28, code 53ece79, settings 244ecb48bc5f)
+Full tables: `results/S7_impact.md`. Baseline 10 minutes, fixed on DEV. TEST: 1,639 alerts, measured once.
+
+| ID | TEST | Verdict | DEV |
+|---|---|---|---|
+| V5 | median level at quiet moments: volatility 0.964, volume 0.947, price move 0.982 | passed | passed |
+| H-R1 | peak 1.33, 1.55 and 1.30 times that of the controls (log difference 0.283, 0.438, 0.265, all intervals above 0) | passed | passed |
+| H-R2 | rank correlation 0.081 [0.025, 0.132] | passed by the rule, **not used as a finding** | **FAILED**, 0.061 [0.000, 0.120] |
+| H-R3 | 5 minutes [4, 6] | passed | passed, 4 [3, 5] |
+| H-R4 | peak of spread 1.0 and of depth 1.05, at quiet moments 1.0 and 1.03 | described only: no visible disturbance, so no order of recovery can be read | - |
+
+H-R2 is written down as passed because the rule said so, but it carries nothing: the correlation is close to 0, the second reading (mean during the alert) includes 0 at 0.042 [-0.010, 0.092], and MODERATE lies below LIMITED.

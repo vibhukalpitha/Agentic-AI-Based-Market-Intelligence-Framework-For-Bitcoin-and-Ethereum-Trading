@@ -122,6 +122,17 @@
    "body": false
   }
  },
+ "/api/c03/pattern": {
+  "get": {
+   "parameters": [
+    [
+     "alert_id",
+     true
+    ]
+   ],
+   "body": false
+  }
+ },
  "/api/c03/similar": {
   "get": {
    "parameters": [

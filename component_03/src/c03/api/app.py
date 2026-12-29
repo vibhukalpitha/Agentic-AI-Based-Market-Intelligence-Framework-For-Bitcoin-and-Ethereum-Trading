@@ -1,4 +1,4 @@
-"""HTTP and WebSocket layer of contract v1.0. `create_app` gets a Service; every rule about data lives there."""
+"""HTTP and WebSocket layer of contract v1.1. `create_app` gets a Service; every rule about data lives there."""
 import asyncio
 import datetime as dt
 import logging
@@ -183,6 +183,10 @@ def create_app(service, live=None):
     @api.get("/explain")
     def explain(symbol: Symbol, at: dt.datetime):
         return service.explain(symbol, moment(at))
+
+    @api.get("/pattern")
+    def pattern(alert_id: str):
+        return service.pattern(alert_id)
 
     @api.get("/similar")
     def similar(symbol: Symbol, at: dt.datetime, k: int = Query(5, ge=1, le=20)):

@@ -77,6 +77,12 @@
 | 2026-12-28 | The placebo check of the Integrity Score passed on DEV (0.013 found, 0.013 by chance), so TEST opens in the same run | the rule was written before it ran (protocol T1, section 5) |
 | 2026-12-28 | One improvement round for the order-book detector before its TEST (protocol L2, section 8) | round 2 passed the placebo check but finds only 7.9% of left-out patterns; the author finds that far too low, and TEST can be opened only once |
 | 2026-12-28 | TEST of the Integrity Score opened once: 7 of 8 hypotheses passed, H-S7 (alerts per month) failed. Score, level and detectors stay as frozen | the rule of protocol T1: everything is reported and nothing is changed after opening; the monthly number of alerts is watched in the live service |
+| 2026-12-28 | Impact and recovery measured (protocol R1): alerts are 1.3 to 1.55 times as strong as quiet moments and take 9 instead of 3 minutes. H-R2 (more evidence, larger impact) is not used as a finding | it failed on DEV and is 0.081 on TEST, although that passes the written rule |
+| 2026-12-28 | BTC on 2024-08-05 stays WATCH; no setting is changed for it | near miss (p 0.0037, level 0.0034), explained in `results/S4_test.md`; tuning on one known day after TEST would be cheating |
+| 2026-12-28 | Protocol E1 is measured on TEST with the models of each month, not with the released version; written before its first real run | the released version has seen normal minutes of the TEST months |
+| 2026-12-28 | User interface (S9): exactly two main tabs that hold everything a user needs; no model names, model shares or other backend details anywhere; similar moments are shown as in `similar_context_mockup` | author: such details are of no use to a normal user, and the author explains them to the panel in person |
+| 2026-12-28 | An alert also gets the name of the closest known pattern, or "No clear match" (protocol N1, route `/pattern`, contract 1.1). It comes after the alert; score, levels and states stay frozen | wanted by the author; a small classifier on the trade features, because the library of similar moments holds real moments without a family and its space changes every month |
+| 2026-12-28 | "Liquidity stress", spoofing and layering are not named from trades; "Liquidity-sweep-like" is | they are defined by the order book, and at our alerts spread and depth were not visibly disturbed (H-R4); they follow after the order-book TEST |
 
 ## Open
 | Question | Needed by |
