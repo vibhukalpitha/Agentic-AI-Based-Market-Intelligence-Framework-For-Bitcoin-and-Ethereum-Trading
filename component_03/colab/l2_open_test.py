@@ -1,4 +1,4 @@
-# C03 order-book detector: opens TEST once with the frozen detector (protocol L2). Only after the checks of section 5 passed. About 95 minutes without a GPU.
+# C03 order-book detector: opens TEST once with the frozen detector (protocol L2). Only after the checks of section 5 passed. About 2 to 3 hours without a GPU.
 # After a disconnect run the cell again: finished days are kept.
 import os
 import subprocess
@@ -41,6 +41,18 @@ must(sh("git", "pull", "-q", "--ff-only", cwd=CODE), "pull")
 sh("git", "log", "-1", "--format=code version: %h %s", cwd=CODE)
 must(sh(sys.executable, "-m", "pip", "install", "-q", "-e", APP + "[models,orderbook]"), "install")
 
+# TEST can be opened only once, so first: is it really the detector that was kept, and are all days there?
+CHECK = """
+from c03.models.base import read_json
+from c03.orderbook import build, detector, result
+frozen, days = read_json(result.folder(), "frozen.json"), len(build.good_days("TEST"))
+placebo = frozen.get("check", {}).get("placebo", {}).get("pass")
+print(f"detector: arm {detector.arm()}, {frozen['chosen']}, folder {result.folder().name}, placebo passed: {placebo}, settings fit: {frozen['settings'] == result.settings()}, TEST coin-days: {days}")
+for part in (None, *detector.PATTERNS):
+    detector.Models(part)
+raise SystemExit(0 if detector.arm() == "mixed" and placebo and frozen["settings"] == result.settings() and days == 48 else 1)
+"""
+must(sh(sys.executable, "-c", CHECK, cwd=APP), "the check before TEST (TEST was NOT opened)")
 must(c03("orderbook", "test"), "TEST (run the cell again)")
 must(c03("orderbook", "pack"), "pack")
 print("ALL DONE: TEST was opened. Copy everything above to Claude.")

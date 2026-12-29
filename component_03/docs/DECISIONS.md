@@ -83,6 +83,7 @@
 | 2026-12-28 | User interface (S9): exactly two main tabs that hold everything a user needs; no model names, model shares or other backend details anywhere; similar moments are shown as in `similar_context_mockup` | author: such details are of no use to a normal user, and the author explains them to the panel in person |
 | 2026-12-28 | An alert also gets the name of the closest known pattern, or "No clear match" (protocol N1, route `/pattern`, contract 1.1). It comes after the alert; score, levels and states stay frozen | wanted by the author; a small classifier on the trade features, because the library of similar moments holds real moments without a family and its space changes every month |
 | 2026-12-28 | "Liquidity stress", spoofing and layering are not named from trades; "Liquidity-sweep-like" is | they are defined by the order book, and at our alerts spread and depth were not visibly disturbed (H-R4); they follow after the order-book TEST |
+| 2026-12-29 | Arm `mixed` replaces the order-book detector of round 2 and goes to TEST (protocol L2, section 8) | mean 0.465 against 0.365 for `base` on TUNE, placebo check passed; left-out O1 and O3 are still hardly found and this is said openly |
 
 ## Open
 | Question | Needed by |

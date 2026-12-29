@@ -195,3 +195,18 @@ The diagnosis (2026-12-28) found the cause; see section 7. Repair round 1 was st
 - SEQ: 95% interval 0.55 to 0.73; +0.196 [+0.133, +0.254] against XGBoost. Small events are often missed (O1 0.148, O2 0.259, O3 0.333 in the lowest third of sizes).
 - Version B: 0.575 against 0.642 for version A, inside the limit of H-O3. XGBoost finds as many of version B (0.575).
 - H-O1, H-O2 and H-O3 would pass on TUNE. H-O2 passes only because the rules find almost nothing at this budget; the interval for O2 includes 0. **Left-out patterns are not really found.**
+
+**Improvement round (section 8; finished 2026-12-28 on Kaggle, code c0d78ca, TUNE, 240 planted events; TEST closed)**
+
+| Arm | Candidate | Shown | Left out | Mean | O1 / O2 / O3 left out | Version B |
+|---|---|---|---|---|---|---|
+| base | SEQ | 0.642 | 0.087 | 0.365 | 0.100 / 0.113 / 0.050 | 0.575 |
+| big | SEQ | 0.754 | 0.100 | 0.427 | 0.037 / 0.175 / 0.087 | 0.721 |
+| **mixed (kept)** | SEQ | 0.767 | **0.163** | **0.465** | 0.087 / 0.338 / 0.062 | 0.729 |
+
+- **Rule:** `mixed` is 0.100 above `base` (needed 0.02) and its placebo check passed. It replaces round 2 and is the detector that goes to TEST.
+- Most of the gain on shown patterns comes from the larger model (`big` +0.112). Mixing adds little there (+0.013) but lifts the left-out patterns (+0.063).
+- **The gain on left-out patterns is almost only O2** (0.338). O1 (0.087) and O3 (0.062) are still not found when they were never shown. O1 and O2 are alike, so O2 is the mild case. "Finds unseen order-book patterns" may not be claimed from this, whatever the mean says.
+- TUNE was used for every round, so expect lower numbers on TEST.
+
+**Before TEST (written 2026-12-29, TEST closed):** TEST has 48 coin-days from August to November 2026 and is opened once with `colab/l2_open_test.py`. The cell stops if the kept arm is not `mixed`, if its placebo check is not stored as passed, or if the number of days is not 48. H-O1, H-O2 and H-O3 are decided there. Nothing is changed afterwards.
