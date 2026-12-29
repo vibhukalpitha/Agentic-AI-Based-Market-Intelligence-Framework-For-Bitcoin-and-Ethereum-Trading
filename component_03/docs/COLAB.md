@@ -28,6 +28,7 @@ into one cell and run it. Every file can be run again after a disconnect; finish
 | `colab/s5_evidence.py` | protocol E1: are the explanations right, do more checks mean more right alerts, are the similar moments really similar; DEV, then TEST once | CPU |
 | `colab/s5_pattern_name.py` | protocol N1: trains the small classifier that names the closest known pattern of an alert, DEV, then TEST once | CPU |
 | `colab/s6_rehearse.py` | rehearsal of the real-data validation on the 52 pumps of 2019; the later pumps stay closed | CPU |
+| `colab/s6_level.py` | second rehearsal on the pumps of 2019: fewer false alerts, the ALERT level of the product, detectors that find nothing | CPU |
 | `colab/draw_figures.py` | draws the stored results as pictures into `figures/` in Drive and shows them; results that are not ready are listed as "later" | CPU |
 
 The code itself comes from GitHub, so push before running a cell. Data goes to `MyDrive/integritysense_data`.

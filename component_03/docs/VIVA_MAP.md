@@ -46,6 +46,7 @@
 | Why a transformer and not only XGBoost? | `protocols/M2_unseen.md`, `xgboost_disturbed` in `unseen.py` | |
 | How strong is the effect of an alert, and how long until the market is back to usual? | `src/c03/impact/measure.py`, `survival.py`, `protocols/R1_impact.md`, `results/S7_impact.md` | `test_planted_recovery_time_comes_back`, `test_survival_curve_counts_censored_cases` |
 | Do alerts with more evidence have a larger impact, and what happens to spread and depth? | `src/c03/impact/links.py`, protocol R1 (H-R2, H-R4) | `test_more_evidence_and_larger_impact_go_together`, `test_spread_and_depth_are_measured_on_order_book_days_only` |
+| How good is the order-book detector, and what does it not find? | `results/L2_test.md`, `src/c03/orderbook/result.py` | `cmd_test` opens TEST once: `tests/unit/test_orderbook_detector.py` |
 | How do you know the measured impact is not there on quiet days too? | `impact/run.py` `placebo`, `measure.py` `controls` | `test_quiet_moments_have_no_impact_and_the_daily_pattern_is_gone` |
 | Why did the system raise this alert? | `src/c03/explain/shapley.py`, `protocols/E1_evidence.md` part A | `test_contributions_are_exact_and_add_up` |
 | How sure is an alert? | `src/c03/uncertainty/evidence.py`, E1 part B | `test_evidence_level_counts_the_checks` |
@@ -58,6 +59,7 @@
 | Did this happen before? Can a neighbour come from the future? | `src/c03/similar/index.py`, E1 part C | `test_neighbours_come_from_the_past_of_the_same_coin_and_stay_apart` |
 | What is a model version, and can it change after its release? | `src/c03/engine/bundle.py`, `registry.py` | `test_a_changed_detector_is_refused_and_versions_are_never_rewritten` |
 | How are the models retrained, and what if the new one is worse? | `src/c03/engine/retrain.py`, `protocols/M7_release.md` | `test_retraining_makes_a_checked_version_and_leaves_confirmed_alerts_out`, `test_versions_switch_and_go_back` |
+| Did you try it on real manipulation, and what did you find wrong? | `src/c03/validate/real_pumps.py`, `level.py`, `results/S6_rehearsal_2019.md`, `docs/REAL_DATA_PLAN.md` | `test_rehearsal_uses_the_earlier_pumps_and_leaves_the_hold_out_closed`, `test_level_of_the_product_on_longer_histories` |
 | Is the live score the same as the score that was tested? | `src/c03/engine/live.py` `Coin` | `test_live_minutes_equal_the_history` |
 | What happens when the connection to Binance breaks? | `live.py` `Minutes.repair` | `test_live_bars_equal_the_bar_store_even_when_messages_were_lost`, `test_lost_trades_that_cannot_be_fetched_are_no_data` |
 | How do other components use C03, and what if a route changes? | `docs/API_CONTRACT.md`, `src/c03/api/app.py` | `test_openapi_is_the_stored_contract` |

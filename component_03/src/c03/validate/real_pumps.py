@@ -1,6 +1,7 @@
-"""Real data (protocol V2 and V3): python -m c03 validate rehearse | ready | open | report.
+"""Real data (protocol V2 and V3): python -m c03 validate rehearse | level | ready | open | report.
 
   rehearse the same measurement on the 52 pumps of July to December 2019, which are development data
+  level    the open questions of the rehearsal, on the same pumps (level.py)
   ready   is everything there? Opens nothing
   open    downloads the pumps from 2020 onward, scores them once and writes the result; a stopped run goes on
   report  the stored result
@@ -64,18 +65,18 @@ def synthetic_only():
 
 
 # ------------------------------------------------------------------ the scores of one pump
-def minutes_needed(z, announced):
-    """Minutes with trades on the quiet days and around the announcement."""
+def minutes_needed(z, announced, start=None):
+    """Minutes with trades on the quiet days and around the announcement; with `start` all from there to the end of that window."""
     need = np.zeros(len(z), bool)
-    need[FIRST_DAY:len(z) - 1440] = True
-    need[max(announced + pump_check.WINDOW[0], 0):announced + pump_check.WINDOW[1]] = True
+    need[FIRST_DAY if start is None else start:len(z) - 1440] = True
+    need[max(announced + pump_check.WINDOW[0], 0) if start is None else start:announced + pump_check.WINDOW[1]] = True
     return np.flatnonzero(need & ~np.isnan(z).any(axis=1))
 
 
-def score_event(file, scorer, old, old_minutes):
+def score_event(file, scorer, old, old_minutes, start=None):
     """{detector: one score per minute of the file}, NaN where nothing is needed or traded."""
     z, announced = pump_check.read_event(file)
-    ends, full = minutes_needed(z, announced), np.nan_to_num(z, nan=0.0)
+    ends, full = minutes_needed(z, announced, start), np.nan_to_num(z, nan=0.0)
     window = lambda e, n: full[e[:, None] + np.arange(1 - n, 1)]
     parts = [ends[k:k + 4096] for k in range(0, len(ends), 4096)]
     scores = {n: [] for n in ("fused", *scorer.fusion.inputs, *old, "price_only")}
@@ -93,6 +94,27 @@ def score_event(file, scorer, old, old_minutes):
         if len(ends):
             out[n][ends] = np.concatenate(v)
     return out, announced
+
+
+def place_of(file, scorer, start=None):
+    return folder() / f"pump_scores{'' if start is None else '_long'}_{sha256_config(judged(scorer))[:12]}" / f"{file.stem}.npz"
+
+
+def is_kept(file, scorer, start=None):
+    return place_of(file, scorer, start).exists()
+
+
+def kept_scores(file, scorer, old, old_minutes, start=None):
+    """(scores, announced minute) of one pump; computed once per model version."""
+    kept = place_of(file, scorer, start)
+    if not kept.exists():
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        s, a = score_event(file, scorer, old, old_minutes, start)
+        with open(kept.with_suffix(".part"), "wb") as o:
+            np.savez(o, announced=a, **s)
+        kept.with_suffix(".part").replace(kept)
+    with np.load(kept) as x:
+        return {n: x[n] for n in x.files if n != "announced"}, int(x["announced"])
 
 
 def stretch(file, minutes):
@@ -250,21 +272,16 @@ def rehearse():
 
 def judge(files, scorer, old, minutes, trained):
     """All numbers of protocol V2 for the given pumps. Finished pumps are kept per model version."""
-    parts, place, t0, new_parts = [], folder() / f"pump_scores_{sha256_config(judged(scorer))[:12]}", time.time(), 0
-    place.mkdir(parents=True, exist_ok=True)
+    parts, announced, t0, new_parts = [], [], time.time(), 0
     for i, f in enumerate(files, 1):
-        kept = place / f"{f.stem}.npz"
-        if not kept.exists():
-            s, a = score_event(f, scorer, old, minutes)
-            with open(kept.with_suffix(".part"), "wb") as o:
-                np.savez(o, announced=a, **s)
-            kept.with_suffix(".part").replace(kept)
-            new_parts += 1
-            if new_parts % 10 == 0 or i == len(files):
-                log.info("scored %d of %d pumps, about %.0f minutes left", i, len(files), (time.time() - t0) / new_parts * (len(files) - i) / 60)
-        with np.load(kept) as x:
-            parts.append({n: x[n] for n in x.files})
-    announced, coins = [int(p.pop("announced")) for p in parts], np.array([f.stem.split("_")[-3] for f in files])
+        before = is_kept(f, scorer)
+        s, a = kept_scores(f, scorer, old, minutes)
+        parts.append(s)
+        announced.append(a)
+        new_parts += not before
+        if not before and (new_parts % 10 == 0 or i == len(files)):
+            log.info("scored %d of %d pumps, about %.0f minutes left", i, len(files), (time.time() - t0) / new_parts * (len(files) - i) / 60)
+    coins = np.array([f.stem.split("_")[-3] for f in files])
     years = np.array([f.stem.split("_")[-2][:4] for f in files])
     detectors, found = measure(parts, announced, coins, years, np.array([c not in trained for c in coins]))
     fused = [p["fused"] for p in parts]
@@ -301,7 +318,7 @@ def markdown(r):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 validate")
-    ap.add_argument("cmd", choices=["rehearse", "ready", "open", "report"])
+    ap.add_argument("cmd", choices=["rehearse", "level", "ready", "open", "report"])
     a = ap.parse_args(argv)
     c03_logging.setup()
     try:
@@ -312,6 +329,10 @@ def main(argv=None):
             return 0
         if a.cmd == "rehearse":
             print(markdown(rehearse()))
+            return 0
+        if a.cmd == "level":
+            from c03.validate import level
+            print(level.markdown(level.measure()))
             return 0
         if a.cmd == "report" and not (folder() / "result_pumps.json").exists():
             raise ValueError("the real pumps were not opened yet")

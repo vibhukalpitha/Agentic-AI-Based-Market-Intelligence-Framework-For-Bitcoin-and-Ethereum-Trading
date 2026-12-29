@@ -10,7 +10,7 @@ An event is left out only if Binance has no complete trade files for the coin on
 
 **How (the same as for the 2019 pumps, protocol M1, section 11):** every coin is scaled by its own past 7 days. Only minutes with trades are scored; earlier empty minutes count as usual. One limit per detector: at most 2 false episodes per coin-day over the 3 days before the events, all coins together.
 Found = above the limit from 5 minutes before to 15 minutes after the announced time. Chance = the same window at the same time on the 3 days before. Intervals: bootstrap over coins.
-The level of the live service (p-value against the coin's own scored week) needs two weeks of history and is not used here.
+The level of the live service (p-value against the coin's own scored week) needs two weeks of history and is not used here (tried on the 2019 pumps in repair round 1, C).
 
 | ID | Statement | Pass |
 |---|---|---|
@@ -41,6 +41,22 @@ TEST was opened before, so there is no verdict. It describes what the score is.
 - a zero-shot test for the released models: pumps of 2018 and 2019 were in their training. Only H-V4 answers that;
 - how many alerts of a normal day are manipulation. The list says when a pump was announced, not that nothing else happened, and the 3 quiet days may hold unlisted pumps;
 - the number of false alerts the live service would give on such coins, because the limit is set on these coins' own quiet days.
+
+## Repair round 1 (written 2026-12-29, after the first rehearsal, before the second)
+First rehearsal: `results/S6_rehearsal_2019.md`. The second one uses the same 52 pumps of 2019 (`python -m c03 validate level`, settings `configs/rehearsal.yaml`). **The Integrity Score, its detectors, ranks and levels are not changed:** they are frozen since TEST. Only how the later pumps are judged may change, by the rules below.
+
+**A. Fewer false alerts.** Recall at 2, 1, 0.5, 0.2 and 0.1 false episodes per coin-day, from the stored scores.
+Rule: H-V2 is asked at the largest of these budgets where **price only** finds at most 90% of the 2019 pumps. The rule looks at the price rule only, never at our score. If there is none, H-V2 stays as it is and the text says that pumps cannot decide it. H-V1, H-V3, H-V4 stay at 2.
+
+**B. Detectors that find nothing.** Share of the quiet minutes at the largest value a detector gives, and how many of the 96 minutes before them were empty, beside the other quiet minutes.
+The explanation "empty minutes" holds if at least 1% of the quiet minutes of `sequence_unknown` and `feature_graph` share the largest value and more minutes are empty before them than before the others. Whatever comes out, the score stays; the finding goes into the limits of the system (made for coins that trade every minute).
+
+**C. The ALERT level of the product.** Files of 16 days instead of 8, so that the 3 quiet days and the pump have a scored week before them. p-value against that week, with the released levels, exactly as in the live service. Two versions of one setting: at least 50% of the week must have scored minutes (as released), or 10% (DESIGN CHOICE: the share that the scaling of the pump coins already asks for). Shown: ALERT and WATCH in the window of the pump, the same window on the quiet days, ALERT episodes per quiet day, traded minutes without an answer.
+Rule: the product level is added to the judgement of the later pumps as **H-V6** (ALERT at the pump minus chance: 95% interval above 0) with the 50% version if it answers for at least 90% of the traded quiet minutes, otherwise with the 10% version. The choice uses the share of answers, not the recall. BTC and ETH trade every minute, so this setting changes nothing for them.
+The large-trade sizes come from the 15 days before the event instead of 7; a longer file cannot give the same tiers.
+Expected: more than two ALERT episodes per quiet day on such thin coins, because the level was set on BTC and ETH. It is reported as it is; no new level is set.
+
+At most one more round after this one, also written down before it runs.
 
 ## Result
 Not run yet.

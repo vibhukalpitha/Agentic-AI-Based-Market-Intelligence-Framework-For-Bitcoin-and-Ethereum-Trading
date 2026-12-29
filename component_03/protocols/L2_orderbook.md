@@ -210,3 +210,12 @@ The diagnosis (2026-12-28) found the cause; see section 7. Repair round 1 was st
 - TUNE was used for every round, so expect lower numbers on TEST.
 
 **Before TEST (written 2026-12-29, TEST closed):** TEST has 48 coin-days from August to November 2026 and is opened once with `colab/l2_open_test.py`. The cell stops if the kept arm is not `mixed`, if its placebo check is not stored as passed, or if the number of days is not 48. H-O1, H-O2 and H-O3 are decided there. Nothing is changed afterwards.
+
+**TEST (opened 2026-12-29, code b327fc2, settings 1b0bc7785465):** SEQ, arm `mixed`, finds 0.840 [0.80, 0.88] of 576 planted events at 2 false episodes per coin-day; version B 0.776. H-O1, H-O2 and H-O3 passed. Left-out patterns: O1 0.188, O2 0.391, O3 0.057, so H-O2 passed only because the rules find nothing. Full table and limits: `results/L2_test.md`.
+
+## Before the names can be shown (2026-12-29)
+The detector says "one of the three", not which one. "Spoofing-like", "Layering-like" and "Liquidity-stress-like" (O3) therefore need, in this order:
+1. A small step that tells the three apart, with "No clear match". Same method as protocol N1, trained on TRAIN, decided on TUNE. TEST has been opened, so its number for the names is a second use and is reported as such. Own protocol, written first.
+2. The live order book: Binance's public depth stream with a snapshot, rebuilt with the code of `rebuild.py`, one row of features per second. To be compared with the stored days before it is trusted.
+3. A second alert of its own in the database and the API, with the limit of TUNE. It is never mixed into the Integrity Score, which stays frozen.
+The transformer only looks back, so a live service needs to wait for no later second.

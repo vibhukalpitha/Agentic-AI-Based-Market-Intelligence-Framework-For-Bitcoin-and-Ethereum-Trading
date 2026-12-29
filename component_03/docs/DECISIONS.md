@@ -87,6 +87,9 @@
 | 2026-12-29 | Protocol E1 passed on TEST: explanations, evidence level and learned similar moments are used as built. No percentage of the evidence level is shown to users | all six hypotheses passed on DEV and TEST; the shares come from days full of planted events, so only their order counts |
 | 2026-12-29 | Names of patterns are released (protocol N1), worded "Closest known pattern: ...-like" with "Closest of six known patterns. The real cause can be different."; no counts of names anywhere | 95% of the names are right on TEST, but H-N3 failed: 75% of the alerts of a pattern it never saw get a wrong name |
 | 2026-12-29 | The real pumps from 2020 onward stay closed until known weaknesses are repaired on the pumps of 2019; more real sources are added (`docs/REAL_DATA_PLAN.md`) | the author wants a good validation on real data without hurry; the hold-out can be opened only once |
+| 2026-12-29 | Order-book TEST opened once: 0.840 found, H-O1 to H-O3 passed. The detector is final and is shown apart from the Integrity Score | protocol L2; the score is frozen and the order book exists only for some days of the past |
+| 2026-12-29 | Spoofing-, layering- and liquidity-stress-like names are not shown yet | the detector does not say which of the three it is, and the service has no live order book yet; steps in protocol L2 |
+| 2026-12-29 | Repair round 1 on the pumps of 2019: smaller budgets of false alerts, why two detectors find nothing, the ALERT level of the product. The score itself is not changed; one limit per coin is dropped | first rehearsal (`results/S6_rehearsal_2019.md`); the rules in protocol V2 were written before the run and choose by the price rule and by the share of answers, never by our recall |
 
 ## Open
 | Question | Needed by |

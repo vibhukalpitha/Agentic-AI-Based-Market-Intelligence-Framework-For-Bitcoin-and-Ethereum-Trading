@@ -94,3 +94,56 @@ def test_first_alert_is_counted_from_the_announcement():
     s = np.full(8 * 1440, np.nan)
     s[7 * 1440 + 98] = s[7 * 1440 + 103] = 2.0
     assert v.found_at(s, 7 * 1440 + 100, 1.0) == -2 and np.isnan(v.found_at(s, 7 * 1440 + 100, 3.0))
+
+
+def test_level_of_the_product_on_longer_histories(prepared, monkeypatch, capsys):
+    from c03.validate import level
+    files = train.pump_files("realism")
+    listed = pd.DataFrame([dict(zip(("period", "pair", "date", "announced_minute"), (p := f.stem.split("_"))[:3] + [int(p[3])])) for f in files])
+    monkeypatch.setattr(v.pumps, "load_events", lambda: listed)
+    asked = []
+
+    def fetch(raw, e, first=7, last=0):
+        asked.append((e.pair, first))
+        return None if len(asked) == 1 else {"file": files[e.Index]}
+
+    def longer(days, pair):
+        b = pd.read_parquet(days["file"])
+        early = b.iloc[:7 * 1440]
+        b = pd.concat([early, early.iloc[:1440], b], ignore_index=True)                                             # 7 + 1 + 8 days
+        return b.assign(ts_utc=pd.date_range("2019-08-01", periods=len(b), freq="min", tz="UTC").astype(b["ts_utc"].dtype))
+    monkeypatch.setattr(level.build, "_fetch_pump", fetch)
+    monkeypatch.setattr(v.pumps, "event_bars", longer)
+    monkeypatch.setattr(level, "long_file", lambda f, keep=v.folder(): keep / "long" / f.name)
+    assert cli.main(["validate", "level"]) == 0 and "Budget for H-V2" in capsys.readouterr().out
+    r = read_json(v.folder(), "result_level.json")
+    assert r["events"] == len(files) - 1 and len(r["lost"]) == 1 and {d for _, d in asked} == {level.DAYS - 1}
+    assert set(r["level"]["fused"]) == {"as_released", "thin_coins"} and not (v.folder() / "pumps_started.json").exists()
+    found = list(r["limits"]["fused"]["found"].values())
+    assert found == sorted(found, reverse=True)
+    n = len(asked)
+    monkeypatch.setattr(v, "score_event", lambda *a: pytest.fail("scored a second time"))
+    (v.folder() / "result_level.json").unlink()
+    assert cli.main(["validate", "level"]) == 0 and len(asked) == n                                               # downloads and scores are kept
+
+
+def test_alerts_are_counted_at_the_pump_and_on_the_quiet_days():
+    from c03.validate import level
+    rng, at = np.random.default_rng(0), 15 * 1440 + 600
+    s = rng.random(16 * 1440)
+    s[:5 * 1440] = s[at + 15:] = np.nan
+    s[13 * 1440 + 100], s[at + 2] = 8.0, 9.0
+    thin = np.where(rng.random(len(s)) < 0.3, s, np.nan)
+    thin[at + 2] = 9.0
+    lv = {"alert": 1e-4, "watch": 3e-4, "adaptive": False}
+    full = level.level_table([s], [at], lv, 0.5)
+    assert full["alert"] == 1 and full["chance"] == 0 and 0.33 <= full["episodes_per_day"] <= 2 and full["no_answer"] == 0
+    assert level.level_table([thin], [at], {**lv, "alert": 1e-3, "watch": 3e-3}, 0.5)["no_answer"] == 1 and level.level_table([thin], [at], {**lv, "alert": 1e-3, "watch": 3e-3}, 0.1)["alert"] == 1
+
+
+def test_minutes_that_share_the_largest_value_are_counted():
+    from c03.validate import level
+    s = np.random.default_rng(1).random(8 * 1440)
+    s[5 * 1440:5 * 1440 + 144] = 3.0
+    d = level.limits_table([{"x": s}], [7 * 1440 + 100], [2])["x"]
+    assert d["at_the_largest_value"] == round(144 / 4320, 4) and d["empty_before_them"] == 0

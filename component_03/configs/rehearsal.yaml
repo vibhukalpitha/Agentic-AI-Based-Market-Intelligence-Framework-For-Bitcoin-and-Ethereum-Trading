@@ -1,0 +1,4 @@
+status: active          # development data only (pumps of July to December 2019). Apart from validation.yaml, so that its settings stay as they are
+budgets_per_day: [2, 1, 0.5, 0.2, 0.1]                      # false episodes per coin-day, largest first
+rule_is_too_easy_above: 0.9                                  # H-V2 is asked at the largest budget where price only finds at most this share
+shares_of_the_week: {as_released: 0.5, thin_coins: 0.1}      # part of the past week that must have scored minutes; 0.1 = the share the scaling of the pump coins asks for (pump_check.py)

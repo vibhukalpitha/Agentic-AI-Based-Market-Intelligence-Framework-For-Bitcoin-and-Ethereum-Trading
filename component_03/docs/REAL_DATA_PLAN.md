@@ -4,9 +4,11 @@ Wanted by the PP1 panel. The author wants it done well and the weaknesses repair
 ## Weaknesses that matter on real data
 | # | Weakness | Can it be repaired honestly? |
 |---|---|---|
-| 1 | The names of patterns were never tried on a real pump | Yes: on the 52 pumps of 2019 (development data) |
-| 2 | False alerts on thin coins raise the common limit (found in M1) | Yes, same pumps |
-| 3 | The pumps are judged with a limit made for the test, not with the ALERT level of the product (p-value against the coin's own week) | Yes: needs two weeks of history for the pumps of 2019 |
+| 1 | The names of patterns were never tried on a real pump | Done: all 40 shown names were right, 12 of 52 "no clear match" (`results/S6_rehearsal_2019.md`). No repair |
+| 2 | False alerts on thin coins raise the common limit (found in M1) | Tried: one limit per coin finds fewer pumps (0.942 against 1.000). Dropped |
+| 3 | The pumps are judged with a limit made for the test, not with the ALERT level of the product (p-value against the coin's own week) | Second rehearsal, part C |
+| 3a | At 2 false episodes per day the price rule finds 0.981, so the comparison says nothing | Second rehearsal, part A: fewer false alerts |
+| 3b | Two of the six detectors of the score find no pump at all | Second rehearsal, part B finds out why. The score itself is frozen |
 | 4 | Too many alerts in 9 of 28 months (H-S7) | Only with a new idea, developed on DEV and CAL. TEST is used. It is judged on December 2026 and later, which nobody has seen |
 | 5 | Unknown patterns get a wrong name (H-N3) | No fresh test is left for it. The wording stays "closest known pattern" |
 | 6 | Unshown spoofing and liquidity pulls are hardly found | No: protocol L2 allows no further round. Said openly |
@@ -25,8 +27,8 @@ The Integrity Score already finds all 52 pumps of 2019, so recall cannot be impr
 | Official news minutes (US inflation, interest rates) | real strong moves of BTC and ETH that are **not** manipulation | counter-test: how often does the system alert there? |
 
 ## Steps
-1. Rehearsal on the 52 pumps of 2019: names, false alerts, limits (`colab/s6_rehearse.py`, CPU).
-2. Repair 1 to 3 on those pumps. At most two rounds, each written down before it runs.
+1. Rehearsal on the 52 pumps of 2019: names, false alerts, limits (`colab/s6_rehearse.py`, CPU). **Done 2026-12-29.**
+2. Repair 3, 3a and 3b on those pumps. At most two rounds, each written down before it runs. **Round 1 is written and ready** (`protocols/V2_real_pumps.md`, `colab/s6_level.py`).
 3. Alerts per month: one new idea on DEV and CAL (4).
 4. Fix the event lists and protocol V2; count overlaps without looking at prices.
 5. The author opens the hold-out once.
