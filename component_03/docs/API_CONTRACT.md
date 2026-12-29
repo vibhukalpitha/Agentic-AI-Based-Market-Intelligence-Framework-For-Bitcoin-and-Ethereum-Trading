@@ -40,7 +40,7 @@ Adding fields is allowed in v1.x. Removing or renaming a field or route needs v2
 - `evidence_level`: `LIMITED`, `MODERATE`, `STRONG`; `decision`: `normal`, `cannot_tell`, `abnormal`
 - `recovered: false` with `recovery_minutes: null` means recovery was not seen in the horizon, or a new alert started
 
-- `pattern`: `F1_pump_dump`, `F2_wash`, `F3_rush_burst`, `F4_sweep`, `F5_contextual`, `F6_drift` or `null`; show `label`. It means "looks like", never "is". `at` is the minute that was looked at; while an alert is open the answer can change
+- `pattern`: `F1_pump_dump`, `F2_wash`, `F3_rush_burst`, `F4_sweep`, `F5_contextual`, `F6_drift` or `null`; show it as "Closest known pattern: `label`" with the line "Closest of six known patterns. The real cause can be different." It never means "is": a pattern the system does not know usually gets the name of the closest one. `at` is the minute that was looked at; while an alert is open the answer can change
 
 ## WebSocket
 One message per finished minute and symbol: `{"type": "minute", "data": Minute}`. When an episode opens, changes or closes: `{"type": "episode", "data": Episode}`.

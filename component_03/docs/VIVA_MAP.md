@@ -17,6 +17,7 @@
 | How do real pumps enter the training? | `src/c03/models/pump_check.py` `read_training_event`, `dataset.py` `_real_rows` | `test_real_pumps_join_the_training_as_family_f1` |
 | What did other papers do, and what did we take? | `docs/RELATED_WORK.md` | |
 | Does it work on real manipulation? | `src/c03/models/pump_check.py` (rehearsal, 2019 pumps); V2 follows in S6 | `test_pump_rehearsal_finds_a_planted_burst` |
+| How is it validated on real data, and what can that not show? | `protocols/V2_real_pumps.md`, `docs/REAL_DATA_PLAN.md`, `src/c03/validate/real_pumps.py` | `test_real_pumps_are_opened_once_and_go_on_after_a_stop` |
 | Why was this choice made? | `docs/DECISIONS.md` | |
 | What was fixed before seeing results? | `protocols/` | |
 | Why did the transformer get worse on synthetic events in round 2? | `protocols/M1_models.md`, result of repair round 2 | |
@@ -48,8 +49,9 @@
 | How do you know the measured impact is not there on quiet days too? | `impact/run.py` `placebo`, `measure.py` `controls` | `test_quiet_moments_have_no_impact_and_the_daily_pattern_is_gone` |
 | Why did the system raise this alert? | `src/c03/explain/shapley.py`, `protocols/E1_evidence.md` part A | `test_contributions_are_exact_and_add_up` |
 | How sure is an alert? | `src/c03/uncertainty/evidence.py`, E1 part B | `test_evidence_level_counts_the_checks` |
+| Are explanations, evidence level and similar moments tested? What do the numbers not say? | `protocols/E1_evidence.md`, "Result" | `test_evidence_command_measures_dev_and_keeps_test_closed` |
 | How does the system say which manipulation pattern an alert looks like? | `src/c03/pattern/namer.py`, `protocols/N1_pattern_name.md` | `test_clear_patterns_get_their_name_and_normal_minutes_none` |
-| What if it looks like none of them? | `src/c03/pattern/namer.py` `names_at` (conformal, one pattern has to be left) | `test_a_pattern_that_was_never_shown_gets_no_name`, H-N3 |
+| What if it looks like none of them? | `src/c03/pattern/namer.py` `names_at` (conformal, one pattern has to be left) | `test_a_pattern_that_was_never_shown_gets_no_name` on made-up data; on TEST H-N3 **failed**: 75% still get a name (`protocols/N1_pattern_name.md`, "Result") |
 | TEST was already opened: what does the result of the names count for? | `protocols/N1_pattern_name.md`, "What TEST can and cannot count for" | - |
 | Are the explanations judged by models that already know the TEST months? | `src/c03/engine/scorer.py` `MonthScorer`, `src/c03/engine/evidence.py`, E1 "Additions" | `test_test_with_the_models_of_its_months_on_another_machine` |
 | Why did BTC get no ALERT on 5 August 2024? | `src/c03/figures.py` `event_ranks`, `results/S4_test.md` | `results/S4_test.md`, "Three known market events" |

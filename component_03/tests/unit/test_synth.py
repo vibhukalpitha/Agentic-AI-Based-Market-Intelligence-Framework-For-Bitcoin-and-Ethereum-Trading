@@ -132,6 +132,8 @@ def test_pump_hold_out_cannot_be_opened():
     assert pumps.select(table, "realism")[["pair", "announced_minute"]].values.tolist() == [["CCCBTC", 990]]
     with pytest.raises(ValueError):
         pumps.select(table, "v2_holdout")
+    later = pd.concat([table, table.tail(1).assign(date="2021-03-04")])
+    assert pumps.select(later, "v2_holdout", hold_out=True)[["pair", "date"]].values.tolist() == [["CCCBTC", "2021-03-04"]]
     p = config.load("synth")["pump_events"]
     one = dt.timedelta(days=1)
     day = dt.date.fromisoformat

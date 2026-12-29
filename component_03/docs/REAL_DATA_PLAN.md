@@ -1,0 +1,36 @@
+# Plan for the validation on real data (2026-12-29)
+Wanted by the PP1 panel. The author wants it done well and the weaknesses repaired first. The pumps from 2020 onward stay closed until step 5.
+
+## Weaknesses that matter on real data
+| # | Weakness | Can it be repaired honestly? |
+|---|---|---|
+| 1 | The names of patterns were never tried on a real pump | Yes: on the 52 pumps of 2019 (development data) |
+| 2 | False alerts on thin coins raise the common limit (found in M1) | Yes, same pumps |
+| 3 | The pumps are judged with a limit made for the test, not with the ALERT level of the product (p-value against the coin's own week) | Yes: needs two weeks of history for the pumps of 2019 |
+| 4 | Too many alerts in 9 of 28 months (H-S7) | Only with a new idea, developed on DEV and CAL. TEST is used. It is judged on December 2026 and later, which nobody has seen |
+| 5 | Unknown patterns get a wrong name (H-N3) | No fresh test is left for it. The wording stays "closest known pattern" |
+| 6 | Unshown spoofing and liquidity pulls are hardly found | No: protocol L2 allows no further round. Said openly |
+| 7 | No real labelled wash trades, rush bursts, sweeps, drift for BTC or ETH | No public data known. Partly helped by the cases below |
+
+The Integrity Score already finds all 52 pumps of 2019, so recall cannot be improved there; 1 to 3 are about names, false alerts and the level.
+
+## More real events
+| Source | What | Use |
+|---|---|---|
+| [La Morgia et al.](https://github.com/SystemsLab-Sapienza/pump-and-dump-dataset) | Binance pumps with announced time | main hold-out, 2020 onward |
+| [Hu et al.](https://github.com/Bayi-Hu/Pump-and-Dump-Detection-on-Cryptocurrency) | 709 pumps, 2019 to January 2022, 445 of them on Binance | later pumps join the hold-out; the same pump in two lists counts once |
+| [PumpSense](https://arxiv.org/abs/2605.09431) | 2,246 announcements, 2017 to April 2023, several exchanges | the same; adds 2022 and 2023, if times and coins fit our data |
+| [False SEC post, 9 January 2024](https://www.justice.gov/opa/pr/alabama-man-sentenced-14-months-connection-securities-and-exchange-commission-x-hack-spiked) | hacked account, false news about Bitcoin, one man sentenced | the only court-proven case on **BTC** found so far. The day lies in TRAIN, so it needs models without that day. One case, an illustration |
+| Binance about [MOVE](https://finance.yahoo.com/news/binance-offboards-market-maker-said-100720331.html) and [GPS, SHELL](https://www.binance.com/en/support/announcement/4a5fa79a6c174db29c43122db732af1e) | market makers removed for misconduct, 2024 and 2025 | case studies only: no exact minutes, and the coins were just listed, so the 7 days of history the score needs are missing or short |
+| Official news minutes (US inflation, interest rates) | real strong moves of BTC and ETH that are **not** manipulation | counter-test: how often does the system alert there? |
+
+## Steps
+1. Rehearsal on the 52 pumps of 2019: names, false alerts, limits (`colab/s6_rehearse.py`, CPU).
+2. Repair 1 to 3 on those pumps. At most two rounds, each written down before it runs.
+3. Alerts per month: one new idea on DEV and CAL (4).
+4. Fix the event lists and protocol V2; count overlaps without looking at prices.
+5. The author opens the hold-out once.
+6. BTC and ETH: December 2026 as untouched real days, the news minutes, and the SEC case.
+
+## What even a perfect result will not show
+Pumps are on small coins. That manipulation of BTC or ETH is found in general cannot be shown with public data; for them there is one proven case and planted events.

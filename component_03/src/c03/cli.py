@@ -71,6 +71,9 @@ def main(argv=None):
         if argv[:1] == ["pattern"]:
             from c03.pattern import study
             return study.main(argv[1:])
+        if argv[:1] == ["validate"]:
+            from c03.validate import real_pumps
+            return real_pumps.main(argv[1:])
         if argv[:1] == ["publish"]:
             from c03.engine import publish
             return publish.main(argv[1:])
@@ -91,6 +94,7 @@ def main(argv=None):
         sub.add_parser("impact", help="impact of alerts and time back to usual (protocol R1): dev, test, report")
         sub.add_parser("evidence", help="explanation, evidence level and similar moments (protocol E1): dev, test, report")
         sub.add_parser("pattern", help="which known pattern an alert looks like (protocol N1): dev, test, report")
+        sub.add_parser("validate", help="real pumps from 2020 onward, opened once (protocol V2): rehearse, ready, open, report")
         sub.add_parser("figures", help="draw the stored results as pictures")
         sub.add_parser("publish", help="fill the database from the scored history")
         sub.add_parser("retrain", help="new model version for a month, checked against the live one before it is released (protocol M7)")

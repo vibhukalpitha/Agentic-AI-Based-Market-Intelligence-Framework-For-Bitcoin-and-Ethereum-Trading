@@ -84,6 +84,9 @@
 | 2026-12-28 | An alert also gets the name of the closest known pattern, or "No clear match" (protocol N1, route `/pattern`, contract 1.1). It comes after the alert; score, levels and states stay frozen | wanted by the author; a small classifier on the trade features, because the library of similar moments holds real moments without a family and its space changes every month |
 | 2026-12-28 | "Liquidity stress", spoofing and layering are not named from trades; "Liquidity-sweep-like" is | they are defined by the order book, and at our alerts spread and depth were not visibly disturbed (H-R4); they follow after the order-book TEST |
 | 2026-12-29 | Arm `mixed` replaces the order-book detector of round 2 and goes to TEST (protocol L2, section 8) | mean 0.465 against 0.365 for `base` on TUNE, placebo check passed; left-out O1 and O3 are still hardly found and this is said openly |
+| 2026-12-29 | Protocol E1 passed on TEST: explanations, evidence level and learned similar moments are used as built. No percentage of the evidence level is shown to users | all six hypotheses passed on DEV and TEST; the shares come from days full of planted events, so only their order counts |
+| 2026-12-29 | Names of patterns are released (protocol N1), worded "Closest known pattern: ...-like" with "Closest of six known patterns. The real cause can be different."; no counts of names anywhere | 95% of the names are right on TEST, but H-N3 failed: 75% of the alerts of a pattern it never saw get a wrong name |
+| 2026-12-29 | The real pumps from 2020 onward stay closed until known weaknesses are repaired on the pumps of 2019; more real sources are added (`docs/REAL_DATA_PLAN.md`) | the author wants a good validation on real data without hurry; the hold-out can be opened only once |
 
 ## Open
 | Question | Needed by |

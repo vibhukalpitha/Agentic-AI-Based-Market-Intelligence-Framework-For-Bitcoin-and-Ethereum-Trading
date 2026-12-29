@@ -10,24 +10,33 @@ from c03.data import barstore
 LARGE_QUANTILES = [0.95, 0.99, 0.997]
 
 
-def select(table, period):
-    """Unique Binance events of one period. The V2 hold-out stays closed until S6."""
-    if period not in ("calibration", "realism"):
-        raise ValueError("only the calibration and realism periods may be used before S6")
+def select(table, period, hold_out=False):
+    """Unique Binance events of one period. The V2 hold-out opens only for `validate open` (protocol V2)."""
+    if period not in ("calibration", "realism") and not (hold_out and period == "v2_holdout"):
+        raise ValueError("only the calibration and realism periods may be used; the hold-out belongs to protocol V2")
     cfg = config.load("synth")["pump_events"]
     t = table[table["exchange"].str.lower().str.strip() == cfg["exchange"]].drop_duplicates(["symbol", "date", "hour"])
-    t = t[(t["date"] >= cfg[period]["start"]) & (t["date"] <= cfg[period]["end"])]
+    t = t[(t["date"] >= cfg[period]["start"]) & (t["date"] <= (cfg[period]["end"] or "9999"))]
     h = t["hour"].str.split(":", expand=True).astype(int)
     return t.assign(announced_minute=h[0] * 60 + h[1], pair=t["symbol"] + "BTC", period=period).reset_index(drop=True)
 
 
+def load_hold_out():
+    """The pumps from 2020 onward. Called by `validate open` only."""
+    return select(_table(), "v2_holdout", hold_out=True)
+
+
 def load_events():
+    table = _table()
+    return pd.concat([select(table, "calibration"), select(table, "realism")], ignore_index=True)
+
+
+def _table():
     import requests
     cfg = config.load("synth")["pump_events"]
     r = requests.get(f"https://raw.githubusercontent.com/{cfg['source']}/{cfg['commit']}/pump_telegram.csv", timeout=60)
     r.raise_for_status()
-    table = pd.read_csv(io.StringIO(r.text))
-    return pd.concat([select(table, "calibration"), select(table, "realism")], ignore_index=True)
+    return pd.read_csv(io.StringIO(r.text))
 
 
 def event_bars(days, pair):

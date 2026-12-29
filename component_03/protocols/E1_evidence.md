@@ -46,5 +46,21 @@ Reading the code again after TEST of the score was opened showed three gaps. The
 - **Similar moments on TEST** are described by the models of October 2025, the first month, which saw no TEST day.
 - Finished parts are stored, so a stopped run goes on. A result that exists is not computed again.
 
-## Result
-Not run yet: needs the frozen score.
+## Result (2026-12-29, Colab CPU, code cf0eca6)
+All six hypotheses passed on DEV (released version 2026-12-01, 160 events) and on TEST (the models of each month, 320 events, measured once). TEST counts.
+
+| ID | TEST | DEV |
+|---|---|---|
+| H-X1 | right group in 74%; always naming volume and rush: 49%; largest z-value: 61%; difference to always naming [0.203, 0.312] | 75%, 48%, 58%, [0.225, 0.331] |
+| H-X2 | extra fall of the score 0.908 [0.864, 0.953] | 0.993 [0.895, 1.092] |
+| H-X3 | same group in 99% | 99% |
+| H-X4 | same group with random weights in 52% (limit 60%) | 47% |
+| H-U1 | right alerts: LIMITED 69%, MODERATE 90%, STRONG 99% (42, 89, 138 episodes); STRONG minus LIMITED [0.128, 0.469] | 53%, 81%, 97% (32, 64, 73); [0.255, 0.633] |
+| H-C1 | precision of the 5 nearest: learned 0.871, without learning 0.312, random 0.011; difference [0.510, 0.611] | 0.874, 0.364, 0.011; [0.447, 0.574] |
+
+**What it means, and what it does not**
+- The named signal group is wrong in about one of four events. It is a hint where to look, not a cause.
+- With random weights the transformer's top group agrees in half of the events. Much of an explanation therefore comes from the data itself, not only from what was learned.
+- The shares of H-U1 come from days full of planted events. Only the order LIMITED, MODERATE, STRONG may be used. "STRONG alerts are 99% right" may not be said about real days.
+- H-C1 has an advantage built in: the transformer was trained on these six families and on the TRAIN events in the library. It shows that later events of the same kinds are found again, not that real moments that are shown together had the same cause. The learned description is used.
+- The evidence level orders alerts by being right (H-U1), but not usefully by impact (protocol R1, H-R2). Both are reported.

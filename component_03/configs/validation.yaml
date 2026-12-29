@@ -1,0 +1,7 @@
+status: proposal        # protocol V2; frozen before any pump from 2020 onward is downloaded
+pumps:
+  budget_per_day: 2                     # false episodes per coin-day, as everywhere
+  less_than_price_only: 0.05            # from protocol S4, section 7
+  min_right_names: 0.8                  # as in protocol N1
+  synthetic_only: {round: 1, settings: 45e5d27863f2, detectors: [xgboost, transformer]}      # models that never saw a real pump
+stress: {share_of_hours: 0.01}          # the most volatile hours of TEST
