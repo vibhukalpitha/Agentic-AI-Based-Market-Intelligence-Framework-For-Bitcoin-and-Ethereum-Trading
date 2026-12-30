@@ -10,15 +10,16 @@ An event is left out only if Binance has no complete trade files for the coin on
 
 **How (the same as for the 2019 pumps, protocol M1, section 11):** every coin is scaled by its own past 7 days. Only minutes with trades are scored; earlier empty minutes count as usual. One limit per detector: at most 2 false episodes per coin-day over the 3 days before the events, all coins together.
 Found = above the limit from 5 minutes before to 15 minutes after the announced time. Chance = the same window at the same time on the 3 days before. Intervals: bootstrap over coins.
-The level of the live service (p-value against the coin's own scored week) needs two weeks of history and is not used here (tried on the 2019 pumps in repair round 1, C).
+The level of the live service (p-value against the coin's own scored week) needs two weeks of history and is not used here for H-V1 to H-V5; H-V6 uses it.
 
 | ID | Statement | Pass |
 |---|---|---|
 | H-V1 | the Integrity Score reacts to real pumps | recall minus chance: 95% interval above 0 |
-| H-V2 | it finds more of them than the size of the one-minute price move alone | difference: 95% interval above 0. The first plan asked for this. On the 2019 pumps that rule found 0.981, so this may well fail |
+| H-V2 | with at most **0.2** false episodes per coin-day it finds more of them than the size of the one-minute price move alone | difference: 95% interval above 0. At 2 per day nearly everything finds nearly every pump; the budget was chosen by the price rule alone (repair round 1). On the 2019 pumps 0.885 against 0.827, so this may well fail |
 | H-V3 | it is not clearly worse than that rule | recall at least the recall of price only - 0.05 |
 | H-V4 | models that saw **only planted events** find real pumps (round 1 of protocol M1, each of XGBoost and transformer) | recall minus chance: 95% interval above 0, for both |
 | H-V5 | the names of real pumps are right | at least 80% of the shown names of found pumps are "Pump-and-dump-like" |
+| H-V6 | the ALERT level of the product, p-value against the coin's own past week, reacts to real pumps | ALERT at the pump minus the same time on the quiet days: 95% interval above 0. Pumps with complete files for 15 days before; the others are listed |
 
 For H-V5 the minute with the highest score in the window is asked, with the released error rate. "No clear match" is no name; how often that happens is shown beside it.
 Also shown, without a verdict: every detector alone; coins that had no pump in the training; recall by year; the limit set for each coin alone; minutes from the announcement to the first alert; which names the false alerts of the quiet days before get (if they are pumps as well, the name says little).
@@ -40,7 +41,7 @@ TEST was opened before, so there is no verdict. It describes what the score is.
 - anything about **wash trading, rush bursts, sweeps, unusual hours, slow drift, spoofing, layering or liquidity pulls** on real cases. No public labelled events of these exist for our data. They are tested with planted events only;
 - a zero-shot test for the released models: pumps of 2018 and 2019 were in their training. Only H-V4 answers that;
 - how many alerts of a normal day are manipulation. The list says when a pump was announced, not that nothing else happened, and the 3 quiet days may hold unlisted pumps;
-- the number of false alerts the live service would give on such coins, because the limit is set on these coins' own quiet days.
+- the number of false alerts on BTC or ETH. H-V6 shows the ALERT episodes on quiet days of small coins only.
 
 ## Repair round 1 (written 2026-12-29, after the first rehearsal, before the second)
 First rehearsal: `results/S6_rehearsal_2019.md`. The second one uses the same 52 pumps of 2019 (`python -m c03 validate level`, settings `configs/rehearsal.yaml`). **The Integrity Score, its detectors, ranks and levels are not changed:** they are frozen since TEST. Only how the later pumps are judged may change, by the rules below.
@@ -57,6 +58,9 @@ The large-trade sizes come from the 15 days before the event instead of 7; a lon
 Expected: more than two ALERT episodes per quiet day on such thin coins, because the level was set on BTC and ETH. It is reported as it is; no new level is set.
 
 At most one more round after this one, also written down before it runs.
+
+**Result of round 1** (2026-12-29, `results/S6_level_2019.md`): A gives **0.2** false episodes per coin-day for H-V2. B: both detectors sit at their largest value (99.5% and 74.7% of the quiet minutes), but "empty minutes" explains only feature_graph, so the explanation does not hold as written. C gives the **10%** version for H-V6: ALERT at 47 of 52 pumps, chance 0.019, 0.47 episodes per quiet day.
+No second round is planned: what is left lies in the score itself, and that is frozen.
 
 ## Result
 Not run yet.

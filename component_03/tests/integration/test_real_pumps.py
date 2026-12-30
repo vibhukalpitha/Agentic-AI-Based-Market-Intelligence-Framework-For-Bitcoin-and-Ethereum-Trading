@@ -12,6 +12,7 @@ pytest.importorskip("xgboost")
 from c03 import cli
 from c03.models import train
 from c03.models.base import read_json, write_json
+from c03.validate import level
 from c03.validate import real_pumps as v
 
 
@@ -37,6 +38,7 @@ def prepared(small, frozen, monkeypatch):
     monkeypatch.setattr(v.build, "_fetch_pump", fetch)
     monkeypatch.setattr(v.pumps, "event_bars", lambda days, pair: pd.read_parquet(source[days["which"] % 3]))
     monkeypatch.setattr(v.pumps, "load_hold_out", lambda: events)
+    monkeypatch.setattr(level, "product_level", lambda files, listed, *_: {"events": 0, "pass": False, "asked": [len(files), None if listed is None else len(listed)]})      # tested below
     yield asked
     shutil.rmtree(old)
     shutil.rmtree(v.folder(), ignore_errors=True)
@@ -68,7 +70,7 @@ def test_real_pumps_are_opened_once_and_go_on_after_a_stop(prepared, monkeypatch
     assert len(seen) == 5 and sorted(prepared) == ["C0BTC", "C1BTC", "C2BTC", "N3BTC", "N4BTC"]                 # nothing downloaded or scored twice
     r = json.loads((v.folder() / "result_pumps.json").read_text())
     assert (r["listed"], r["events"], r["without_complete_files"]) == (5, 4, ["N4BTC 2020-08-05"]) and r["on_new_coins"] == 3       # only C0 had a pump in the training
-    assert {"fused", "price_only", "xgboost, planted events only", "transformer, planted events only"} <= set(r["detectors"]) and {f"H-V{k}" for k in range(1, 6)} <= set(r)
+    assert {"fused", "price_only", "xgboost, planted events only", "transformer, planted events only"} <= set(r["detectors"]) and {f"H-V{k}" for k in range(1, 7)} <= set(r) and r["H-V2"]["budget_per_day"] == 0.2 and r["H-V6"]["asked"] == [4, 5]
     assert r["detectors"]["price_only"]["recall"] == 1.0 and sum(n for n, _ in r["detectors"]["fused"]["by_year"].values()) == 4
     assert set(r["stress"]) == {"BTCUSDT", "ETHUSDT"} and "H-V5" in capsys.readouterr().out
     monkeypatch.setattr(v, "ready", lambda: pytest.fail("computed a second time"))
@@ -96,8 +98,10 @@ def test_first_alert_is_counted_from_the_announcement():
     assert v.found_at(s, 7 * 1440 + 100, 1.0) == -2 and np.isnan(v.found_at(s, 7 * 1440 + 100, 3.0))
 
 
+REAL_LEVEL = level.product_level
+
+
 def test_level_of_the_product_on_longer_histories(prepared, monkeypatch, capsys):
-    from c03.validate import level
     files = train.pump_files("realism")
     listed = pd.DataFrame([dict(zip(("period", "pair", "date", "announced_minute"), (p := f.stem.split("_"))[:3] + [int(p[3])])) for f in files])
     monkeypatch.setattr(v.pumps, "load_events", lambda: listed)
@@ -125,10 +129,12 @@ def test_level_of_the_product_on_longer_histories(prepared, monkeypatch, capsys)
     monkeypatch.setattr(v, "score_event", lambda *a: pytest.fail("scored a second time"))
     (v.folder() / "result_level.json").unlink()
     assert cli.main(["validate", "level"]) == 0 and len(asked) == n                                               # downloads and scores are kept
+    scorer, _, minutes, _ = v.ready()
+    x = REAL_LEVEL(files, listed, scorer, minutes)
+    assert x["events"] == len(files) - 1 and 0 <= x["alert"] <= 1 and len(x["above_chance_ci95"]) == 2 and len(asked) == n
 
 
 def test_alerts_are_counted_at_the_pump_and_on_the_quiet_days():
-    from c03.validate import level
     rng, at = np.random.default_rng(0), 15 * 1440 + 600
     s = rng.random(16 * 1440)
     s[:5 * 1440] = s[at + 15:] = np.nan
@@ -142,7 +148,6 @@ def test_alerts_are_counted_at_the_pump_and_on_the_quiet_days():
 
 
 def test_minutes_that_share_the_largest_value_are_counted():
-    from c03.validate import level
     s = np.random.default_rng(1).random(8 * 1440)
     s[5 * 1440:5 * 1440 + 144] = 3.0
     d = level.limits_table([{"x": s}], [7 * 1440 + 100], [2])["x"]

@@ -421,10 +421,11 @@ def cmd_pack(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 score", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["dev", "refresh", "placebo", "test", "report", "pack"])
+    ap.add_argument("cmd", choices=["dev", "refresh", "placebo", "test", "monthly", "report", "pack"])
     a = ap.parse_args(argv)
     c03_logging.setup()
+    from c03.scoring.monthly import cmd_monthly
     from c03.scoring.opened import cmd_test
     from c03.scoring.placebo import cmd_placebo
     from c03.scoring.refreshed import cmd_refresh
-    return {"dev": cmd_dev, "refresh": cmd_refresh, "placebo": cmd_placebo, "test": cmd_test, "report": cmd_report, "pack": cmd_pack}[a.cmd](a)
+    return {"dev": cmd_dev, "refresh": cmd_refresh, "placebo": cmd_placebo, "test": cmd_test, "monthly": cmd_monthly, "report": cmd_report, "pack": cmd_pack}[a.cmd](a)

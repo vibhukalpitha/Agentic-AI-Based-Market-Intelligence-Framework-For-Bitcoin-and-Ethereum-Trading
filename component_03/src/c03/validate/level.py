@@ -12,7 +12,7 @@ import pandas as pd
 
 from c03.common import config, paths
 from c03.common.hashing import sha256_config
-from c03.models import pump_check, train
+from c03.models import evaluate, pump_check, train
 from c03.models.base import read_json, write_json
 from c03.scoring import integrity
 from c03.synth import build, pumps
@@ -41,13 +41,13 @@ def long_file(f):
     return paths.injected_dir() / "pumps_long" / f.name
 
 
-def download(files):
+def download(files, events=None):
     """The same pumps with 15 days before them. A pump without complete files is left out and named."""
     raw, note = os.path.join(os.environ.get("C03_RAW_DIR") or paths.injected_dir(), "raw_long"), real_pumps.folder() / "long_not_complete.json"
     os.makedirs(raw, exist_ok=True)
     long_file(files[0]).parent.mkdir(parents=True, exist_ok=True)
     lost, wanted = read_json(note.parent, note.name) if note.exists() else [], {f.stem for f in files}
-    events = [e for e in pumps.load_events().itertuples() if build._pump_file(paths.injected_dir(), e).stem in wanted]
+    events = [e for e in (pumps.load_events() if events is None else events).itertuples() if build._pump_file(paths.injected_dir(), e).stem in wanted]
     todo = [e for e in events if not long_file(build._pump_file(paths.injected_dir(), e)).exists() and build._pump_file(paths.injected_dir(), e).stem not in lost]
     for i, (e, days) in enumerate(build._prefetch(todo, lambda e: build._fetch_pump(raw, e, first=DAYS - 1), 4), start=1):
         f = build._pump_file(paths.injected_dir(), e)
@@ -67,8 +67,8 @@ def states_of(scores, levels, min_share):
     return integrity.states(p, level, level * levels["watch"] / levels["alert"])
 
 
-def level_table(scores, announced, levels, min_share):
-    """ALERT and WATCH at the pumps and at the same time of the quiet days, and the burden of the quiet days."""
+def level_rows(scores, announced, levels, min_share):
+    """One row per pump: ALERT and WATCH at the pumps and at the same time of the quiet days, and the burden of the quiet days."""
     a, b = pump_check.WINDOW
     gap, quiet = config.load("models")["evaluation"]["episode_gap_minutes"], [d * 1440 for d in range(DAYS - 4, DAYS - 1)]
     rows = []
@@ -78,7 +78,15 @@ def level_table(scores, announced, levels, min_share):
         calm = slice(quiet[0], quiet[-1] + 1440)
         rows.append({"alert": hit(at, ["ALERT"]), "watch_or_alert": hit(at, ["ALERT", "WATCH"]), "chance": np.mean([hit(at % 1440 + d, ["ALERT"]) for d in quiet]),
                      "episodes_per_day": len(integrity.episodes(state[calm] == "ALERT", gap)) / 3, "no_answer": float((state[calm][traded[calm]] == "NO_DATA").mean()) if traded[calm].any() else np.nan})
-    return {k: round(float(v), 3) for k, v in pd.DataFrame(rows).astype(float).mean().items()}
+    return pd.DataFrame(rows).astype(float)
+
+
+def means(rows):
+    return {k: round(float(v), 3) for k, v in rows.mean().items()}
+
+
+def level_table(scores, announced, levels, min_share):
+    return means(level_rows(scores, announced, levels, min_share))
 
 
 def measure():
@@ -105,6 +113,18 @@ def measure():
          "level": {n: {k: level_table([s[n] for s, _ in scored], announced, scorer.levels, v) for k, v in c["shares_of_the_week"].items()} for n in SHOWN}}
     write_json(real_pumps.folder(), name, r)
     return r
+
+
+def product_level(files, events, scorer, old_minutes):
+    """H-V6: the released ALERT level at the pumps, against the same time on the quiet days."""
+    share = real_pumps.cfg()["product_level_min_share"]
+    longer, lost = download(files, events)
+    if not longer:
+        return {"events": 0, "without_longer_history": lost, "above_chance_ci95": None, "pass": False}
+    scored = [real_pumps.kept_scores(f, scorer, {}, old_minutes, FIRST * 1440) for f in longer]
+    t = level_rows([s["fused"] for s, _ in scored], [a for _, a in scored], scorer.levels, share)
+    ci = evaluate.bootstrap_days(t["alert"] - t["chance"], [f.stem.split("_")[-3] for f in longer], config.load("models")["evaluation"]["bootstrap"])
+    return {"events": len(longer), "without_longer_history": lost, **means(t), "above_chance_ci95": ci, "pass": ci[0] > 0}
 
 
 def markdown(r):

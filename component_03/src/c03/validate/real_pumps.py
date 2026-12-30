@@ -249,10 +249,11 @@ def open_pumps(load=None):
         begun = {**on_trial, "opened": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
         write_json(folder(), start.name, begun)
     events = (load or pumps.load_hold_out)()
+    from c03.validate.level import product_level
     files, lost = download(events)
     if not files:
         raise ValueError("no pump with complete files")
-    r = {**begun, "libraries": libraries(), "listed": len(events), "without_complete_files": lost, **judge(files, scorer, old, minutes, trained), "stress": stress_scope()}
+    r = {**begun, "libraries": libraries(), "listed": len(events), "without_complete_files": lost, **judge(files, scorer, old, minutes, trained), "H-V6": product_level(files, events, scorer, minutes), "stress": stress_scope()}
     write_json(folder(), "result_pumps.json", r)
     return r
 
@@ -264,8 +265,9 @@ def rehearse():
     on_trial = judged(scorer)
     if (folder() / name).exists() and {k: read_json(folder(), name).get(k) for k in on_trial} == on_trial:
         return read_json(folder(), name)
+    from c03.validate.level import product_level
     files = train.pump_files("realism")
-    r = {**on_trial, "listed": len(files), "without_complete_files": [], **judge(files, scorer, old, minutes, trained), "stress": stress_scope()}
+    r = {**on_trial, "listed": len(files), "without_complete_files": [], **judge(files, scorer, old, minutes, trained), "H-V6": product_level(files, None, scorer, minutes), "stress": stress_scope()}
     write_json(folder(), name, r)
     return r
 
@@ -287,9 +289,11 @@ def judge(files, scorer, old, minutes, trained):
     fused = [p["fused"] for p in parts]
     r = {"events": len(files), "coins": len(set(coins)), "on_new_coins": int(sum(c not in trained for c in coins)), "detectors": detectors,
          "names": names_of(files, fused, announced, limit_of(fused, cfg()["budget_per_day"]))}
-    f, p, limits = detectors["fused"], detectors["price_only"], evaluate.bootstrap_days(found["fused"] - found["price_only"], coins, config.load("models")["evaluation"]["bootstrap"])
+    f, budget = detectors["fused"], cfg()["budget_against_price_only"]
+    strict = {n: np.array([np.isfinite(found_at(x[n], a, limit)) for x, a in zip(parts, announced)], float) for n in ("fused", "price_only") for limit in [limit_of([x[n] for x in parts], budget)]}
+    limits = evaluate.bootstrap_days(strict["fused"] - strict["price_only"], coins, config.load("models")["evaluation"]["bootstrap"])
     r["H-V1"] = {"above_chance_ci95": f["above_chance_ci95"], "pass": f["above_chance_ci95"][0] > 0}
-    r["H-V2"] = {"difference": round(f["recall"] - p["recall"], 3), "ci95": limits, "pass": limits[0] > 0}
+    r["H-V2"] = {"budget_per_day": budget, "found": round(float(strict["fused"].mean()), 3), "price_only": round(float(strict["price_only"].mean()), 3), "difference": round(float((strict["fused"] - strict["price_only"]).mean()), 3), "ci95": limits, "pass": limits[0] > 0}
     r["H-V3"] = {"pass": bool(found["fused"].mean() >= found["price_only"].mean() - cfg()["less_than_price_only"] - 1e-9)}
     r["H-V4"] = {n: detectors[n]["above_chance_ci95"] for n in old} | {"pass": all(detectors[n]["above_chance_ci95"][0] > 0 for n in old)}
     r["H-V5"] = {"right_of_named": r["names"]["right_of_named"], "pass": (r["names"]["right_of_named"] or 0) >= cfg()["min_right_names"]} if r["names"] else {"right_of_named": None, "pass": False}
@@ -303,9 +307,14 @@ def markdown(r):
              f"{r['listed']} pumps are listed for Binance, {r['events']} have complete files, on {r['coins']} coins; {r['on_new_coins']} of them on coins without a pump in the training. 2 false episodes per coin-day.", "",
              "| Detector | Found (95% CI) | On new coins | Chance | Minus chance | Limit per coin |", "|---|---|---|---|---|---|"]
     lines += [f"| {'**Integrity Score**' if n == 'fused' else n} | {d['recall']:.3f} [{d['ci95'][0]:.3f}, {d['ci95'][1]:.3f}] | {'-' if d['new_coins'] is None else format(d['new_coins'], '.3f')} | {d['chance']:.3f} | {ci(d['above_chance_ci95'])} | {d['limit_per_coin']:.3f} |" for n, d in r["detectors"].items()]
-    lines += ["", f"- H-V1 {word(r['H-V1'])}: found minus chance {ci(r['H-V1']['above_chance_ci95'])}", f"- H-V2 {word(r['H-V2'])}: against price only {r['H-V2']['difference']:+.3f} {ci(r['H-V2']['ci95'])}",
+    lines += ["", f"- H-V1 {word(r['H-V1'])}: found minus chance {ci(r['H-V1']['above_chance_ci95'])}", f"- H-V2 {word(r['H-V2'])}: at {r['H-V2']['budget_per_day']} false episodes per coin-day {r['H-V2']['found']:.3f} against {r['H-V2']['price_only']:.3f} of price only, {ci(r['H-V2']['ci95'])}",
               f"- H-V3 {word(r['H-V3'])}: at most {cfg()['less_than_price_only']} below price only", f"- H-V4 {word(r['H-V4'])}: models that saw only planted events, found minus chance: " + ", ".join(f"{n} {ci(v)}" for n, v in r["H-V4"].items() if n != "pass"),
               f"- H-V5 {word(r['H-V5'])}: right share of the shown names {r['H-V5']['right_of_named']}"]
+    x = r["H-V6"]
+    if x["events"]:
+        lines += [f"- H-V6 {word(x)}: ALERT level of the product, {x['events']} pumps with 15 days before them: ALERT {x['alert']:.3f}, chance {x['chance']:.3f}, minus chance {ci(x['above_chance_ci95'])}; {x['episodes_per_day']:.2f} ALERT episodes per quiet day"]
+    else:
+        lines += [f"- H-V6 {word(x)}: no pump with a longer history"]
     if r["names"]:
         show = lambda c: ", ".join(f"{n} {v}" for n, v in c.items() if v)
         lines += [f"  - found pumps ({r['names']['asked']}): {show(r['names']['pumps'])}", f"  - false alerts of the quiet days: {show(r['names']['quiet'])}"]

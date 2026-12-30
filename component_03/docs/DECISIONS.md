@@ -90,6 +90,8 @@
 | 2026-12-29 | Order-book TEST opened once: 0.840 found, H-O1 to H-O3 passed. The detector is final and is shown apart from the Integrity Score | protocol L2; the score is frozen and the order book exists only for some days of the past |
 | 2026-12-29 | Spoofing-, layering- and liquidity-stress-like names are not shown yet | the detector does not say which of the three it is, and the service has no live order book yet; steps in protocol L2 |
 | 2026-12-29 | Repair round 1 on the pumps of 2019: smaller budgets of false alerts, why two detectors find nothing, the ALERT level of the product. The score itself is not changed; one limit per coin is dropped | first rehearsal (`results/S6_rehearsal_2019.md`); the rules in protocol V2 were written before the run and choose by the price rule and by the share of answers, never by our recall |
+| 2026-12-29 | Real pumps: H-V2 is asked at 0.2 false episodes per coin-day and H-V6 (ALERT level of the product, 10% of the week with trades) is added; no second repair round | the rules written before the second rehearsal gave these values (`results/S6_level_2019.md`); what is left lies in the frozen score |
+| 2026-12-29 | Alerts per month are studied on DEV and CAL only (protocol H7); the released score and level stay | TEST is used; proof can only come from December 2026 and later |
 
 ## Open
 | Question | Needed by |
