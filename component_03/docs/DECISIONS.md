@@ -92,6 +92,8 @@
 | 2026-12-29 | Repair round 1 on the pumps of 2019: smaller budgets of false alerts, why two detectors find nothing, the ALERT level of the product. The score itself is not changed; one limit per coin is dropped | first rehearsal (`results/S6_rehearsal_2019.md`); the rules in protocol V2 were written before the run and choose by the price rule and by the share of answers, never by our recall |
 | 2026-12-29 | Real pumps: H-V2 is asked at 0.2 false episodes per coin-day and H-V6 (ALERT level of the product, 10% of the week with trades) is added; no second repair round | the rules written before the second rehearsal gave these values (`results/S6_level_2019.md`); what is left lies in the frozen score |
 | 2026-12-29 | Alerts per month are studied on DEV and CAL only (protocol H7); the released score and level stay | TEST is used; proof can only come from December 2026 and later |
+| 2026-12-30 | Protocol H7: no way to steady the alerts per month passed its rule; the released 7 days and fixed level stay, H-S7 stays failed | the adaptive level brings all months into the band but has 2.23 episodes per day (limit 2); longer references are worse |
+| 2026-12-30 | The later pumps come from three public lists, each pump once. A new list is used only if the price rule finds 80% of its pumps of late 2019 | more real pumps give a clearer answer; the rule looks at the list, not at our score |
 
 ## Open
 | Question | Needed by |

@@ -3,7 +3,7 @@
 `python -m c03 validate rehearse` runs the same measurement on the 52 pumps of July to December 2019. They are development data: weaknesses may be found and repaired there, nothing is proven.
 
 ## V2. Real pumps
-**Events:** all Binance events from 1 January 2020 onward in the public list of [La Morgia et al.](https://github.com/SystemsLab-Sapienza/pump-and-dump-dataset) (messages of Telegram groups that announced a pump), at the version of the list that was fixed in S2. The pumps before July 2019 were used for training, those of July to December 2019 for choices. No model, limit or choice has seen a later one.
+**Events:** all Binance pumps against BTC from 1 January 2020 onward in the public list of [La Morgia et al.](https://github.com/SystemsLab-Sapienza/pump-and-dump-dataset) (messages of Telegram groups that announced a pump), at the version that was fixed in S2, and in two more lists ("More lists" below). The pumps before July 2019 were used for training, those of July to December 2019 for choices. No model, limit or choice has seen a later one.
 An event is left out only if Binance has no complete trade files for the coin on that day and the 7 days before. Those are listed.
 
 **What is judged:** the released model version as it is (score SEQ4AG, detectors, ranks, fusion) and the released names of patterns. Nothing is trained, chosen or set with these pumps.
@@ -42,6 +42,21 @@ TEST was opened before, so there is no verdict. It describes what the score is.
 - a zero-shot test for the released models: pumps of 2018 and 2019 were in their training. Only H-V4 answers that;
 - how many alerts of a normal day are manipulation. The list says when a pump was announced, not that nothing else happened, and the 3 quiet days may hold unlisted pumps;
 - the number of false alerts on BTC or ETH. H-V6 shows the ALERT episodes on quiet days of small coins only.
+
+## More lists (written 2026-12-30, before any price of these pumps was read)
+Two more public lists: [Hu et al.](https://github.com/Bayi-Hu/Pump-and-Dump-Detection-on-Cryptocurrency) (SIGMOD 2023, January 2019 to January 2022, times in UTC) and [PumpSense](https://arxiv.org/abs/2605.09431) (IEEE ICBC 2026, to April 2023). Settings and exact versions: `configs/pump_lists.yaml`. Code: `src/c03/validate/lists.py`.
+**No pump from 2020 onward was counted or looked at.** Everything below was found with the rows before 2020.
+
+- **Times.** Of the Hu messages on Binance pumps of 2019, 186 match a Sapienza pump of the same coin within a day; 151 of them lie within 1 minute and 170 within 5 minutes.
+  PumpSense writes the clock of the computer that exported the channel, not UTC. Compared with the two other lists each channel is ahead by one fixed number of whole hours (2 or 3), in summer and in winter. That number is taken away.
+  Only channels with at least 5 matching pumps before 2020, at least 80% of them within 5 minutes, are used: 16 channels. The others are left out, also those that started after 2019.
+- **One pump, one event:** messages about the same coin at most 60 minutes apart are one pump. The time comes from the first list that has it: Sapienza, Hu, PumpSense.
+- **Left out:** other quotes than BTC, notes with "cancelled" or "postponed", and a pump whose coin had another listed pump in the 3 days before, because its quiet days would not be quiet. The number is shown.
+
+**Are the new lists good enough?** (`python -m c03 validate lists`, 2019 only.) From July to December 2019 the new lists hold 46 pumps that Sapienza does not have. Nothing was trained or chosen with them.
+Rule: a list is used for the later pumps if **price only** finds at least 80% of its pumps at 2 false episodes per coin-day. A wrong coin, exchange or time would show there. The rule never looks at our score.
+The same run also gives H-V1 to H-V6 on these 46 pumps. That is a small first look at pumps nobody has used. It is reported whatever it says, and after it they are development data.
+If a list fails, its name is taken out of `use`; the others stay.
 
 ## Repair round 1 (written 2026-12-29, after the first rehearsal, before the second)
 First rehearsal: `results/S6_rehearsal_2019.md`. The second one uses the same 52 pumps of 2019 (`python -m c03 validate level`, settings `configs/rehearsal.yaml`). **The Integrity Score, its detectors, ranks and levels are not changed:** they are frozen since TEST. Only how the later pumps are judged may change, by the rules below.

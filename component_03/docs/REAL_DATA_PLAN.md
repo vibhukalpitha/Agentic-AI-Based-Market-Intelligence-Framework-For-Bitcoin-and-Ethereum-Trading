@@ -9,7 +9,7 @@ Wanted by the PP1 panel. The author wants it done well and the weaknesses repair
 | 3 | The pumps are judged with a limit made for the test, not with the ALERT level of the product (p-value against the coin's own week) | Done: ALERT at 47 of 52 pumps, 0.47 false episodes per quiet day (`results/S6_level_2019.md`); joins the judgement as H-V6 |
 | 3a | At 2 false episodes per day the price rule finds 0.981, so the comparison says nothing | Done: H-V2 is asked at 0.2 false episodes per day |
 | 3b | Two of the six detectors of the score find no pump at all | They call almost every minute of a small coin unusual; made for BTC and ETH only. Not repaired, the score is frozen; said openly |
-| 4 | Too many alerts in 9 of 28 months (H-S7) | Only with a new idea, developed on DEV and CAL. TEST is used. It is judged on December 2026 and later, which nobody has seen |
+| 4 | Too many alerts in 9 of 28 months (H-S7) | Studied on DEV and CAL, no better way found (`protocols/H7_alerts_per_month.md`). Said openly, watched in the live service |
 | 5 | Unknown patterns get a wrong name (H-N3) | No fresh test is left for it. The wording stays "closest known pattern" |
 | 6 | Unshown spoofing and liquidity pulls are hardly found | No: protocol L2 allows no further round. Said openly |
 | 7 | No real labelled wash trades, rush bursts, sweeps, drift for BTC or ETH | No public data known. Partly helped by the cases below |
@@ -29,8 +29,8 @@ The Integrity Score already finds all 52 pumps of 2019, so recall cannot be impr
 ## Steps
 1. Rehearsal on the 52 pumps of 2019: names, false alerts, limits (`colab/s6_rehearse.py`, CPU). **Done 2026-12-29.**
 2. Repair 3, 3a and 3b on those pumps. At most two rounds, each written down before it runs. **Round 1 done 2026-12-29** (`protocols/V2_real_pumps.md`); no second round is planned.
-3. Alerts per month: where the excess comes from and whether another reference helps, on DEV and CAL (4). **Written and ready** (`protocols/H7_alerts_per_month.md`, `colab/s4_monthly.py`).
-4. Fix the event lists and protocol V2; count overlaps without looking at prices.
+3. Alerts per month: **done 2026-12-30, nothing is changed** (`protocols/H7_alerts_per_month.md`). The change of models is not the reason; the excess sits on a few days.
+4. Fix the event lists and protocol V2; count overlaps without looking at prices. **Lists are joined; the check on 46 new pumps of late 2019 is ready** (`colab/s6_lists.py`). Then the protocol is made final.
 5. The author opens the hold-out once.
 6. BTC and ETH: December 2026 as untouched real days, the news minutes, and the SEC case.
 

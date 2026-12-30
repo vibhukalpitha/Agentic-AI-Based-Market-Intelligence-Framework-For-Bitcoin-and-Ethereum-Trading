@@ -60,6 +60,7 @@
 | What is a model version, and can it change after its release? | `src/c03/engine/bundle.py`, `registry.py` | `test_a_changed_detector_is_refused_and_versions_are_never_rewritten` |
 | How are the models retrained, and what if the new one is worse? | `src/c03/engine/retrain.py`, `protocols/M7_release.md` | `test_retraining_makes_a_checked_version_and_leaves_confirmed_alerts_out`, `test_versions_switch_and_go_back` |
 | Did you try it on real manipulation, and what did you find wrong? | `src/c03/validate/real_pumps.py`, `level.py`, `results/S6_rehearsal_2019.md`, `results/S6_level_2019.md`, `docs/REAL_DATA_PLAN.md` | `test_rehearsal_uses_the_earlier_pumps_and_leaves_the_hold_out_closed`, `test_level_of_the_product_on_longer_histories` |
+| Where do the real pumps come from, and is one pump counted twice? | `src/c03/validate/lists.py`, `configs/pump_lists.yaml`, protocol V2 "More lists" | `test_one_pump_in_several_lists_counts_once`, `test_later_pumps_are_refused` |
 | Why were there too many alerts in some months, and what did you do about it? | `src/c03/scoring/monthly.py`, `protocols/H7_alerts_per_month.md` | `test_excess_at_the_start_of_the_months_is_seen`, `test_test_months_explain_but_never_compare` |
 | Is the live score the same as the score that was tested? | `src/c03/engine/live.py` `Coin` | `test_live_minutes_equal_the_history` |
 | What happens when the connection to Binance breaks? | `live.py` `Minutes.repair` | `test_live_bars_equal_the_bar_store_even_when_messages_were_lost`, `test_lost_trades_that_cannot_be_fetched_are_no_data` |

@@ -20,5 +20,24 @@ If the released way qualifies itself, or none does, nothing is changed and the m
 ## What can count as proof
 Only days nobody has seen: December 2026 and later. That is two symbol-months for now, too few for the 80% of H-S7. They can show that nothing is badly wrong, not that the fault is gone.
 
-## Result
-Not run yet.
+## Result (2026-12-30, code 3919885, CPU)
+**No way is worth a test, so nothing is changed.** The monthly number of alerts is watched in the live service.
+
+| Months | Symbol-months | Days 1 to 7 | Later days | Difference (95% CI) | Too many alerts | ... on the later days alone | ... without the 3 worst days |
+|---|---|---|---|---|---|---|---|
+| DEV and CAL | 28 | 0.89 | 1.14 | [-0.53, +0.10] | 4 | 1 | 0 |
+| TEST, explanation only | 28 | 1.19 | 1.23 | [-0.51, +0.52] | 9 | 6 | 0 |
+
+| Way (DEV and CAL) | Inside 0.7 to 1.3 | Too many | Too few | All months | Episodes per day | Worth a test |
+|---|---|---|---|---|---|---|
+| fixed, 7 days (as released) | 21 of 26 | 4 | 1 | 1.09 | 2.16 | no |
+| adaptive, 7 days | 26 of 26 | 0 | 0 | 1.00 | 2.23 | no |
+| fixed, 14 days | 19 of 26 | 5 | 2 | 1.06 | 2.11 | no |
+| fixed, 28 days | 9 of 26 | 7 | 10 | 1.07 | 2.03 | no |
+
+- **The change of models is not the reason:** no excess in the first 7 days, neither here nor on TEST.
+- All months with too many alerts come back into the band without their 3 worst days. So the excess sits on a few days with many alerts and is not spread over the month. This is weaker than it looks: taking away the three worst days lowers every month.
+- The adaptive level brings every month into the band, as it must by construction, but not the number of episodes (2.23 per day, limit 2). It fails the rule and is not taken. It would also hide alerts exactly on the days that have many.
+- Longer references are worse. The released 7 days are the best fixed choice of the three.
+- The released way has 2.16 episodes per day here because its level was set on CAL alone; DEV had more.
+- **H-S7 stays a failed hypothesis.** In the text: in some months a few unusual days bring clearly more alerts than planned.

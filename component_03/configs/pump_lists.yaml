@@ -1,0 +1,21 @@
+status: proposal          # fixed together with protocol V2, before any pump from 2020 onward is used
+exchange: binance
+quote: BTC                # as the pumps of 2018 and 2019
+use: [sapienza, hu, pumpsense]
+same_pump_minutes: 60     # messages about the same coin at most this far apart are one pump
+quiet_days: 3             # a pump is left out if the same coin had a listed pump in this many days before: its quiet days would not be quiet
+check:                    # pumps of late 2019 that only the new lists hold (protocol V2, "More lists")
+  first: "2019-07-01"
+  last: "2019-12-31"
+  min_price_only: 0.8     # a list is used if price only finds at least this share of its pumps at 2 false episodes per coin-day
+hu:                       # Hu et al., SIGMOD 2023: times in UTC
+  source: Bayi-Hu/Pump-and-Dump-Detection-on-Cryptocurrency
+  commit: 17e398f99558c52a472728d4a5856f15313be079
+  file: Data/Telegram/Labeled/PD_logs_cleaned.txt
+pumpsense:                # Mahrous and Di Pietro, IEEE ICBC 2026: one file per channel, times in the clock of the export
+  source: AhmedMahrous00/icbc_2026_reproducibility
+  commit: ff4d9068e45ae0dad2d318cc739acac50a00e6dc
+  # Hours ahead of UTC, found with the pumps before 2020 that the other two lists hold as well. Only channels with at least 5 such pumps, 80% of them within 5 minutes.
+  hours_ahead: {Alt the Way: 3, Altcoins Trading Signals: 2, Baby Crypto Channel: 2, Binance Profit Signal: 2, Binance Pump Signals: 2, Bitcoin Pump Group: 3, COIN TRADING PLATFORM: 2, Coin Coach Signals: 2, Crypto Fox: 2,
+    Crypto Guru: 2, Crypto Ninja Official: 2, Crypto Pump Squad: 2, Hit Pump Angels: 2, Mega Signals Group: 2, Trading Crypto Guide: 2, Whales Crypto Guide: 2}
+  not_a_pump: [cancel, postpone]        # words in the notes

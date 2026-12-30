@@ -37,7 +37,8 @@ def prepared(small, frozen, monkeypatch):
         return None if e.pair == "N4BTC" else {"which": int(e.pair[1])}
     monkeypatch.setattr(v.build, "_fetch_pump", fetch)
     monkeypatch.setattr(v.pumps, "event_bars", lambda days, pair: pd.read_parquet(source[days["which"] % 3]))
-    monkeypatch.setattr(v.pumps, "load_hold_out", lambda: events)
+    events["lists"] = ["sapienza", "sapienza+hu", "hu", "pumpsense", "hu"]
+    monkeypatch.setattr(v.lists, "hold_out", lambda: (events, 2))
     monkeypatch.setattr(level, "product_level", lambda files, listed, *_: {"events": 0, "pass": False, "asked": [len(files), None if listed is None else len(listed)]})      # tested below
     yield asked
     shutil.rmtree(old)
@@ -71,6 +72,7 @@ def test_real_pumps_are_opened_once_and_go_on_after_a_stop(prepared, monkeypatch
     r = json.loads((v.folder() / "result_pumps.json").read_text())
     assert (r["listed"], r["events"], r["without_complete_files"]) == (5, 4, ["N4BTC 2020-08-05"]) and r["on_new_coins"] == 3       # only C0 had a pump in the training
     assert {"fused", "price_only", "xgboost, planted events only", "transformer, planted events only"} <= set(r["detectors"]) and {f"H-V{k}" for k in range(1, 7)} <= set(r) and r["H-V2"]["budget_per_day"] == 0.2 and r["H-V6"]["asked"] == [4, 5]
+    assert {n: x["pumps"] for n, x in r["by_list"].items()} == {"sapienza": 2, "hu": 2, "pumpsense": 1} and r["left_out_as_series"] == 2
     assert r["detectors"]["price_only"]["recall"] == 1.0 and sum(n for n, _ in r["detectors"]["fused"]["by_year"].values()) == 4
     assert set(r["stress"]) == {"BTCUSDT", "ETHUSDT"} and "H-V5" in capsys.readouterr().out
     monkeypatch.setattr(v, "ready", lambda: pytest.fail("computed a second time"))
@@ -152,3 +154,16 @@ def test_minutes_that_share_the_largest_value_are_counted():
     s[5 * 1440:5 * 1440 + 144] = 3.0
     d = level.limits_table([{"x": s}], [7 * 1440 + 100], [2])["x"]
     assert d["at_the_largest_value"] == round(144 / 4320, 4) and d["empty_before_them"] == 0
+
+
+def test_new_lists_are_tried_on_late_2019_only(prepared, monkeypatch, capsys):
+    t = pd.DataFrame([{"pair": f"{n}BTC", "date": f"2019-08-0{k + 1}", "announced_minute": 1000, "period": "extra", "lists": x} for k, (n, x) in enumerate((("C0", "sapienza+hu"), ("C1", "hu"), ("N2", "hu+pumpsense"), ("N4", "pumpsense")))])
+    asked = []
+    monkeypatch.setattr(v.lists, "events", lambda first, last, period, hold_out=False: asked.append((first, last, period, hold_out)) or (t, 1))
+    assert cli.main(["validate", "lists"]) == 0 and "Good enough" in capsys.readouterr().out
+    r = read_json(v.folder(), "result_lists.json")
+    assert asked == [("2019-07-01", "2019-12-31", "extra", False)] and (r["listed"], r["events"], r["without_complete_files"]) == (3, 2, ["N4BTC 2019-08-04"])
+    assert r["good_enough"] == {"hu": True, "pumpsense": True} and "C0BTC" not in prepared
+    assert cli.main(["validate", "lists"]) == 0 and len(asked) == 1
+    for f in (v.paths.injected_dir() / "pumps").glob("extra_*"):
+        f.unlink()
