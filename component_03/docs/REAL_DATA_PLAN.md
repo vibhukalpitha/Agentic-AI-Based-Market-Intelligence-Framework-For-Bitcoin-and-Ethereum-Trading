@@ -1,5 +1,5 @@
 # Plan for the validation on real data (2026-12-29)
-Wanted by the PP1 panel. The author wants it done well and the weaknesses repaired first. The pumps from 2020 onward stay closed until step 5.
+Wanted by the PP1 panel. The author wants it done well and the weaknesses repaired first. The pumps from 2020 onward stayed closed until step 5.
 
 ## Weaknesses that matter on real data
 | # | Weakness | Can it be repaired honestly? |
@@ -32,7 +32,7 @@ The Integrity Score already finds all 52 pumps of 2019, so recall cannot be impr
 3. Alerts per month: **done 2026-12-30, nothing is changed** (`protocols/H7_alerts_per_month.md`). The change of models is not the reason; the excess sits on a few days.
 4. Event lists and protocol V2: **done 2026-12-30, the protocol is final.** On 45 pumps of 2019 that nobody had used the score finds 0.911, price only 0.600 (`results/S6_lists_2019.md`). The two new lists missed their rule and are judged apart.
 4b. Version 2 of the ALERT level and of the names, asked for by the author on 2027-01-02: chosen on DEV and CAL (`colab/s8_version2.py`), then tested once on December 2026 (`protocols/N2_version2.md`). The level failed twice on DEV, version 1 stays. The names go on to December (`colab/s8_december.py`). **Done 2027-01-02:** the new patterns are found (0.912), the names of version 2 failed, version 1 stays in both parts (`results/S8_december_2026.md`).
-5. The author opens the hold-out once.
+5. The author opens the hold-out once. **Done 2027-01-02:** all seven hypotheses passed, 116 of 118 and 139 of 174 pumps found (`results/S6_real_pumps_2020.md`). Open: the price rule without our cut (`colab/s6_price_check.py`, decides nothing).
 6. BTC and ETH: the SEC case, three more documented false news and 47 official news moments (`protocols/B1_real_btc.md`, `colab/s6_real_btc.py`). Rules written 2027-01-02 before any score was seen; not run yet.
 
 ## What even a perfect result will not show

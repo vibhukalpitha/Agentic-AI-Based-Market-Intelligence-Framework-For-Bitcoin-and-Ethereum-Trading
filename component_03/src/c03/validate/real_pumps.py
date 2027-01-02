@@ -355,7 +355,7 @@ def markdown(r):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 validate")
-    ap.add_argument("cmd", choices=["rehearse", "level", "lists", "ready", "open", "report"])
+    ap.add_argument("cmd", choices=["rehearse", "level", "lists", "ready", "open", "report", "price-check"])
     a = ap.parse_args(argv)
     c03_logging.setup()
     try:
@@ -373,6 +373,10 @@ def main(argv=None):
         if a.cmd == "level":
             from c03.validate import level
             print(level.markdown(level.measure()))
+            return 0
+        if a.cmd == "price-check":
+            from c03.validate import price_check
+            print(price_check.markdown(price_check.measure()))
             return 0
         if a.cmd == "report" and not (folder() / "result_pumps.json").exists():
             raise ValueError("the real pumps were not opened yet")

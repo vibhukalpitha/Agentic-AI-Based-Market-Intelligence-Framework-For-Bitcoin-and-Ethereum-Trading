@@ -20,10 +20,11 @@ def past_statistics(window):
     return med, np.where(mad > 0, mad, 1.2533 * mean_dev)
 
 
-def normalise(features, min_valid_share=None):
-    """Raw features in, z-values out. NaN while too little of the 7 days is available (half, unless given)."""
+def normalise(features, min_valid_share=None, clip=None):
+    """Raw features in, z-values out. NaN while too little of the 7 days is available (half, unless given). `clip` is for checks only; every model uses the setting."""
     cfg = config.load("features")["normalisation"]
     size, step = cfg["window_minutes"], cfg["refresh_minutes"]
+    clip = cfg["clip"] if clip is None else clip
     need = (cfg["min_valid_share"] if min_valid_share is None else min_valid_share) * size
     names = [c for c in features.columns if c != "ts_utc"]
     x = features[names].to_numpy(dtype=float)
@@ -38,7 +39,7 @@ def normalise(features, min_valid_share=None):
             continue
         med, scale = past_statistics(past)
         diff = x[s:e] - med
-        out[s:e] = np.clip(np.divide(diff, scale, out=np.where(np.isnan(diff), np.nan, 0.0), where=scale > 0), -cfg["clip"], cfg["clip"])
+        out[s:e] = np.clip(np.divide(diff, scale, out=np.where(np.isnan(diff), np.nan, 0.0), where=scale > 0), -clip, clip)
     out[~valid] = np.nan
     result = pd.DataFrame(out, columns=names, index=features.index)
     result.insert(0, "ts_utc", features["ts_utc"].to_numpy())

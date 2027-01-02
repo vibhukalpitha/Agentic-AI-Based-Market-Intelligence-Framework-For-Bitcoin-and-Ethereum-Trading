@@ -54,5 +54,8 @@ Releases of the US Department of Justice, the SEC and the CFTC, a law firm's lis
 They can show whether the system reacts to real, documented false news on BTC that it never saw, and how strongly and how long the market was disturbed.
 They **cannot** show a recall, that manipulation of BTC is found in general, or that an alert was raised because the news was false: the same price move after true news could look the same. Part B is there to say how true that is.
 
+## Where it runs (added 2027-01-02, before the first training)
+The training may run on Kaggle instead of Colab, with the same code, settings and seeds (`colab/kaggle_refresh.py`, `JOB = "realbtc"`). Nothing is scored there. The measuring runs once, on Colab, with the files on Drive. No rule above changes.
+
 ## Result
 Not run yet.

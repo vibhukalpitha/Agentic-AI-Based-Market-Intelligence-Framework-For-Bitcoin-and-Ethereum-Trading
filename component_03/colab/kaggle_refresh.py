@@ -1,11 +1,12 @@
-# C03 on Kaggle. JOB "orderbook" = protocol L2, section 8: train the larger order-book transformers that Colab did not finish, compare them on TUNE. The order-book TEST days are not in its data.
+# C03 on Kaggle. JOB "realbtc" = protocol B1: train the models that never saw the days of the false news. Nothing is scored here; the bridge cell on Colab measures.
+# JOB "orderbook" = protocol L2, section 8: train the larger order-book transformers that Colab did not finish, compare them on TUNE. The order-book TEST days are not in its data.
 # JOB "test" = protocol T1: train the models of the TEST months, then open TEST once.
 # The placebo check on DEV comes first; if it fails, the job stops there and TEST stays closed.
 # JOB "refresh" = protocols M3, M4 and M5 (done on 2026-12-27; TEST is not in its data).
-# Settings on the right: Accelerator "GPU T4 x2", Internet on, input dataset c03-orderbook-work (JOB "test": c03-integrity-test, JOB "refresh": c03-integrity-work).
+# Settings on the right: Accelerator "GPU T4 x2", Internet on, input dataset c03-realbtc-work (JOB "orderbook": c03-orderbook-work, JOB "test": c03-integrity-test, JOB "refresh": c03-integrity-work).
 # Add-ons > Secrets: KAGGLE_API_TOKEN, attached to this notebook. Never write the token into a cell.
 # Run it with "Save Version" > "Save & Run All (Commit)": the browser may be closed, and the output of such a run could always be read from Colab. Every 20 minutes the finished models go to the private
-# dataset c03-orderbook-results (JOB "test": c03-integrity-test-results). If the session is lost, run the cell again: it goes on from there. colab/kaggle_bridge.py takes everything to Drive.
+# dataset c03-realbtc-results (JOB "orderbook": c03-orderbook-results, JOB "test": c03-integrity-test-results). If the session is lost, run the cell again: it goes on from there. colab/kaggle_bridge.py takes everything to Drive.
 import json
 import os
 import shutil
@@ -16,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-JOB = "orderbook"
+JOB = "realbtc"
 START, HOURS, SAVE_EVERY = time.time(), 11.0, 20 * 60
 REPO = "https://github.com/vibhukalpitha/Agentic-AI-Based-Market-Intelligence-Framework-For-Bitcoin-and-Ethereum-Trading"
 BRANCH = "Component03-new"
@@ -24,9 +25,9 @@ CODE, DATA, OUT = "/tmp/c03_code", "/tmp/c03_data", Path("/kaggle/working")
 APP = CODE + "/component_03"
 os.environ.update(C03_RUNTIME="kaggle", C03_DATA_DIR=DATA, PYTHONUNBUFFERED="1")
 LOG = open(OUT / "c03_log.txt", "w")
-NOTEBOOK = {"orderbook": "c03-orderbook", "refresh": "c03-refresh", "test": "c03-test"}[JOB]                               # name of this notebook
-SAVED = {"orderbook": "c03-orderbook-results", "refresh": "c03-integrity-results", "test": "c03-integrity-test-results"}[JOB]      # private dataset with everything that is finished
-INPUT = {"orderbook": "c03_orderbook.bin", "refresh": "c03_work.bin", "test": "c03_test.bin"}[JOB]
+NOTEBOOK = {"realbtc": "c03-realbtc", "orderbook": "c03-orderbook", "refresh": "c03-refresh", "test": "c03-test"}[JOB]                               # name of this notebook
+SAVED = {"realbtc": "c03-realbtc-results", "orderbook": "c03-orderbook-results", "refresh": "c03-integrity-results", "test": "c03-integrity-test-results"}[JOB]      # private dataset with everything that is finished
+INPUT = {"realbtc": "c03_realbtc.bin", "orderbook": "c03_orderbook.bin", "refresh": "c03_work.bin", "test": "c03_test.bin"}[JOB]
 
 
 def say(line):
@@ -142,7 +143,8 @@ def prepare():
     return None
 
 
-STEPS = {"orderbook": (("orderbook", "arms"),),
+STEPS = {"realbtc": (("realbtc", "train"),),
+         "orderbook": (("orderbook", "arms"),),
          "refresh": (("models", "relations"), ("models", "scan"), ("score", "dev"), ("models", "refresh"), ("score", "refresh"), ("score", "pack")),
          "test": (("score", "placebo"), ("models", "test_months"), ("score", "test"), ("score", "pack"))}[JOB]
 subprocess.run(["pkill", "-9", "-f", "--", "-m c03 "])      # what an earlier, stopped cell of this notebook left running

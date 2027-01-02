@@ -92,4 +92,14 @@ At most one more round after this one, also written down before it runs.
 No second round is planned: what is left lies in the score itself, and that is frozen.
 
 ## Result
-Not run yet.
+**Opened once on 2027-01-02, 08:53 UTC. H-V1 to H-V7 all passed** (`results/S6_real_pumps_2020.md`). Main list: 116 of 118 pumps found, chance 0.056; other lists 139 of 174.
+H-V2 and H-V7 passed against a price rule that found exactly 0.000. That number is an effect of our own cut and says little about the rule; see below.
+
+## After the opening (written 2027-01-02, after the result was known, before this check was run)
+**Exploratory. It decides nothing, and no hypothesis, model, limit or wording above is changed by it.**
+Price only was measured on the value that is cut at 20. At 0.2 false episodes it found nothing, most likely because quiet days reach the cut. `python -m c03 validate price-check` measures the same rule without the cut, on the same minutes and the same pumps, at the budgets of the rehearsal (2, 1, 0.5, 0.2, 0.1), beside the stored scores. Nothing is scored again.
+The wording is fixed now, for each of the two groups of pumps, at 0.2:
+- 95% interval of score minus the free rule above 0: *"the score is better than the size of the price move, also without our cut."*
+- interval holds 0: *"against a price rule without our cut no difference is shown; the advantage of H-V2 (H-V7) comes from the cut."*
+- interval below 0: *"a price rule without our cut finds more of these pumps than the score."*
+The text about H-V2 and H-V7 always carries this sentence.

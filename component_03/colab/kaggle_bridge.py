@@ -1,5 +1,6 @@
 # C03: the bridge between Drive and Kaggle (CPU runtime, nothing goes through the laptop). Run it before and after the Kaggle notebook:
 # results that are ready on Kaggle are put into Drive; if work is left, everything the notebook needs goes to a private Kaggle dataset.
+# JOB "realbtc" = protocol B1: sends the training, takes the models back and then measures the cases here, once.
 # JOB "orderbook" = protocol L2, section 8 (the arms that Colab did not finish), JOB "test" = protocol T1 (also builds the F8 and placebo days first, about 40 minutes), JOB "refresh" = protocols M3 to M5.
 # If Kaggle cannot be read: put c03_results.bin, c03_state.json and c03_log.txt into integritysense_data/from_kaggle_<JOB> in Drive and run it again.
 # Needs the Colab secret KAGGLE_API_TOKEN (key symbol on the left, "Notebook access" on). Never write the token into a cell.
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from google.colab import drive, userdata
 
-JOB = "orderbook"
+JOB = "realbtc"
 SEND_AGAIN = False                                 # True: pack and send the work again although results are expected
 REPO = "https://github.com/vibhukalpitha/Agentic-AI-Based-Market-Intelligence-Framework-For-Bitcoin-and-Ethereum-Trading"
 BRANCH = "Component03-new"
@@ -22,6 +23,7 @@ APP = CODE + "/component_03"
 DATASET, SAVED, NOTEBOOK, FILE, NOTE, TITLE = {         # names on Kaggle, name of the packed file, note in Drive, first line of the result
     "refresh": ("c03-integrity-work", "c03-integrity-results", "c03-refresh", "c03_work.bin", "kaggle_state.json", "# S4 Integrity Score"),
     "orderbook": ("c03-orderbook-work", "c03-orderbook-results", "c03-orderbook", "c03_orderbook.bin", "kaggle_orderbook_state.json", "# L2 improvement round"),
+    "realbtc": ("c03-realbtc-work", "c03-realbtc-results", "c03-realbtc", "c03_realbtc.bin", "kaggle_realbtc_state.json", "READY: the models that never saw"),
     "test": ("c03-integrity-test", "c03-integrity-test-results", "c03-test", "c03_test.bin", "kaggle_test_state.json", "# TEST (protocol T1"),
 }[JOB]
 
@@ -54,7 +56,7 @@ if not os.path.isdir(CODE):
     must(sh("git", "clone", "-q", "--depth", "1", "-b", BRANCH, REPO, CODE), "clone")
 must(sh("git", "pull", "-q", "--ff-only", cwd=CODE), "pull")
 sh("git", "log", "-1", "--format=code version: %h %s", cwd=CODE)
-must(sh(sys.executable, "-m", "pip", "install", "-q", "-e", APP + ("[models,orderbook]" if JOB == "orderbook" else ""), "kagglehub>=1.0"), "install")
+must(sh(sys.executable, "-m", "pip", "install", "-q", "-e", APP + {"orderbook": "[models,orderbook]", "realbtc": "[models]"}.get(JOB, ""), "kagglehub>=1.0"), "install")
 
 try:
     os.environ["KAGGLE_API_TOKEN"] = userdata.get("KAGGLE_API_TOKEN").strip()          # stays in this runtime
@@ -129,6 +131,8 @@ if done:
         c03("score", "placebo")                                            # shows the stored result
     if JOB == "orderbook":
         must(c03("orderbook", "pack"), "packing for the laptop")
+    if JOB == "realbtc":
+        must(c03("realbtc", "measure"), "measuring (run the cell again)")
     print("ALL DONE: the results are in Drive. Copy everything from '" + TITLE + "' to here and send it to Claude.")
 else:
     out = Path("/content/to_kaggle")
@@ -136,7 +140,7 @@ else:
     if JOB == "test":
         for kind in ("--fake-breakout", "--placebo"):
             must(c03("synth", "days", kind, "--allow-download", "--raw-dir", "/content"), f"building the days {kind} (run the cell again)")
-    must(c03("move", "pack", "--file", str(out / FILE), *({"test": ["--test"], "orderbook": ["--orderbook"]}.get(JOB, []))), "packing")
+    must(c03("move", "pack", "--file", str(out / FILE), *({"test": ["--test"], "orderbook": ["--orderbook"], "realbtc": ["--real-btc"]}.get(JOB, []))), "packing")
     kagglehub.dataset_upload(f"{user}/{DATASET}", str(out), version_notes=f"C03 {JOB}")
     sent.write_text(time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()))
     print(f"SENT: the private dataset {DATASET} is on Kaggle (it needs a few minutes there). Now run the Kaggle notebook.")

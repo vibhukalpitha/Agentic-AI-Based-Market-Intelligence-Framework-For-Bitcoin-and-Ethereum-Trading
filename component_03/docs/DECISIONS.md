@@ -102,6 +102,8 @@
 | 2027-01-02 | Names of version 2: the 85% row (version 1 plus the distance check), not the row of the written rule (author) | 89% instead of 83% of the known alerts named and right, for 62% instead of 65% of the unknown ones refused; decided before December was opened |
 | 2027-01-02 | Version 1 of the names stays: version 2 failed H-N5 in December (34% instead of 50%). Protocol V2 is frozen with version 1 of both parts | rule of protocol N2, section 4; the new patterns were found (0.912 against 0.069 of the best simple rule), only their names are weak |
 | 2027-01-02 | Evidence on real BTC for the viva (author): the false SEC post, three more false news with documented minutes, and official news as a counter-test (protocol B1). Models are trained again with data before each day only | no public list of proven BTC manipulation exists; the SEC case is the only one with a conviction, and that is for the hack |
+| 2027-01-02 | The real pumps were opened once: H-V1 to H-V7 passed. The price rule is measured again without our cut of 20, as a check that decides nothing | price only found exactly 0 pumps at 0.2 false episodes, most likely an effect of our own cut; quoting that number without the check would mislead |
+| 2027-01-02 | The training of protocol B1 may run on Kaggle (author); the cases are measured on Drive afterwards | same code, settings and seeds; the packed data ends with DEV and holds no score of the cases and no pump of July 2019 or later. Models made on another graphics card can differ in the last digits |
 
 ## Open
 | Question | Needed by |

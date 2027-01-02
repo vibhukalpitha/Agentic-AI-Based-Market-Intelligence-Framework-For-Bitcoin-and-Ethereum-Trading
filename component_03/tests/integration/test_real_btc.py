@@ -43,7 +43,7 @@ def test_models_know_nothing_after_their_month(small_case):
     assert "2024-01-16" in set(again.date[again.split == "TRAIN"]) and not (again.split == "DEV").any()
 
 
-def test_cases_are_trained_apart_measured_once_and_never_released(small_case, monkeypatch, capsys):
+def test_cases_are_trained_apart_measured_once_and_never_released(small_case, monkeypatch, capsys, tmp_path):
     from c03.engine import bundle, registry
     from c03.validate import real_btc
     before = [v["version"] for v in registry.versions()]
@@ -52,6 +52,19 @@ def test_cases_are_trained_apart_measured_once_and_never_released(small_case, mo
     assert cli.main(["realbtc", "train"]) == 0
     about = json.loads((real_btc.folder() / "versions" / "2024-01-17" / "manifest.json").read_text())
     assert about["trained_until"] == "2024-01-16" and [v["version"] for v in registry.versions()] == before and not (bundle.root() / "2024-01-17").exists()
+    work, there, made = tmp_path / "work.bin", tmp_path / "there", real_btc.folder()                       # the same training on another machine, from the packed files alone
+    assert cli.main(["move", "pack", "--real-btc", "--file", str(work)]) == 0
+    monkeypatch.setenv("C03_DATA_DIR", str(there))
+    assert cli.main(["move", "unpack", "--file", str(work)]) == 0
+    names = [f.relative_to(there).as_posix() for f in there.rglob("*") if f.is_file()]
+    assert not any("v2_holdout" in n or "realism" in n or "test_opened" in n or n.startswith("scores/") for n in names)
+    assert cli.main(["realbtc", "train"]) == 0 and cli.main(["move", "results", "--file", str(tmp_path / "results.bin")]) == 0
+    monkeypatch.setenv("C03_DATA_DIR", str(small_case))
+    shutil.rmtree(made)
+    assert cli.main(["move", "merge", "--file", str(tmp_path / "results.bin")]) == 0
+    (made.parent / "moved_in.json").unlink()
+    moved = json.loads((made / "versions" / "2024-01-17" / "manifest.json").read_text())
+    assert moved["rank"] == about["rank"] and moved["fusion"] == about["fusion"] and [v["version"] for v in registry.versions()] == before
     monkeypatch.setattr(real_btc.train, "load_data", lambda: pytest.fail("trained a second time"))
     assert cli.main(["realbtc", "train"]) == 0
     capsys.readouterr()

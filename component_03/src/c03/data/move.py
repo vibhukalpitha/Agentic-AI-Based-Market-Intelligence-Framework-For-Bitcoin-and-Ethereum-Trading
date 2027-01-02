@@ -1,4 +1,4 @@
-"""Take the scoring work to another machine and back. Commands: python -m c03 move <pack | unpack | results | merge> --file FILE [--test | --orderbook]
+"""Take the scoring work to another machine and back. Commands: python -m c03 move <pack | unpack | results | merge> --file FILE [--test | --orderbook | --real-btc]
 
   pack     what `models relations`, `models scan`, `models refresh`, `score dev` and `score refresh` need, in one file
   unpack   put it into an empty data folder
@@ -6,6 +6,7 @@
   merge    put the results into the first data folder
 Without --test no minute and no event of the TEST period is packed. `pack --test` adds them for protocol T1; it is refused until the score is final.
 `pack --orderbook` packs only the order-book detector and its TRAIN and TUNE days (protocol L2, section 8); no second of its TEST days leaves Drive.
+`pack --real-btc` packs only what `realbtc train` needs (protocol B1): planted days and minutes up to the end of DEV, the early pumps, the released version. The cases are measured on Drive.
 No pump of the V2 hold-out is ever packed. Paths inside the file are relative to the data folder.
 """
 import argparse
@@ -85,6 +86,22 @@ def pack_orderbook(file):
     print(f"packed {len(files)} files, {size / 1e9:.2f} GB, order-book days up to {config.load('orderbook')['splits']['TUNE']['end']}")
 
 
+def needed_for_real_btc():
+    """Only what the training of protocol B1 reads, besides the feature history."""
+    from c03.engine import bundle, registry
+    from c03.models import train
+    from c03.scoring import integrity
+    root, last, live = paths.data_dir(), config.load("splits")["splits"]["DEV"]["end"], registry.state()["version"]
+    if live is None:
+        raise ValueError("no model version is released: the design of the score comes from it")
+    places = [root / "features" / "injected", *(paths.injected_dir(x) / v / "events" for x in (False, True) for v in ("A", "B"))]
+    files = [f for p in places for f in sorted(p.rglob("*.parquet")) if (_date_of(f) or "9999") <= last]
+    files += train.pump_files("calibration")
+    files += [train.round_folder() / "result_M1.json", *(f for f in (integrity.folder() / "frozen.json", integrity.folder() / "refresh.json") if f.exists())]
+    files += [bundle.root() / "current.json", *(f for f in sorted((bundle.root() / live).rglob("*")) if f.is_file())]
+    return [f.relative_to(root) for f in files]
+
+
 def _write(file, members):
     """tar of (path on disk, name inside); finished files only get the real name."""
     file = Path(file)
@@ -97,10 +114,10 @@ def _write(file, members):
     return file.stat().st_size
 
 
-def pack(file, test=False):
-    last = config.load("splits")["splits"]["TEST" if test else "CAL"]["end"]
+def pack(file, test=False, real_btc=False):
+    last = config.load("splits")["splits"]["TEST" if test else "DEV" if real_btc else "CAL"]["end"]
     root, end = paths.data_dir(), pd.Timestamp(last, tz="UTC") + pd.Timedelta(days=1)
-    files = needed() + (needed_for_test() if test else [])
+    files = needed_for_real_btc() if real_btc else needed() + (needed_for_test() if test else [])
     with tempfile.TemporaryDirectory() as tmp:
         history = []
         for symbol in config.load("data")["symbols"]:
@@ -164,6 +181,7 @@ def main(argv=None):
     ap.add_argument("--file", required=True)
     ap.add_argument("--test", action="store_true", help="pack: also what protocol T1 needs to open TEST")
     ap.add_argument("--orderbook", action="store_true", help="pack: only the order-book detector with its TRAIN and TUNE days")
+    ap.add_argument("--real-btc", action="store_true", help="pack: only the training of protocol B1")
     a = ap.parse_args(argv)
-    {"pack": lambda f: pack_orderbook(f) if a.orderbook else pack(f, a.test), "unpack": unpack, "results": results, "merge": merge}[a.cmd](a.file)
+    {"pack": lambda f: pack_orderbook(f) if a.orderbook else pack(f, a.test, a.real_btc), "unpack": unpack, "results": results, "merge": merge}[a.cmd](a.file)
     return 0
