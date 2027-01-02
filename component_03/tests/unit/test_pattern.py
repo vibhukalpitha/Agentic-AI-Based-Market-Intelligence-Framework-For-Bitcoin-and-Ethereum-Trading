@@ -56,6 +56,12 @@ def test_error_rate_per_pattern_is_kept(trained):
     assert (own <= 0.1).mean() < 0.17 and p.min() > 0 and p.max() <= 1
 
 
+def test_without_a_released_level_nothing_gets_a_name():
+    names = namer.names_at(np.zeros((3, 7)), None)
+    j = study.judge(names, np.array(F[:3], object))
+    assert list(names) == [None] * 3 and (j["named"], j["right_of_named"], j["named_and_right"]) == (0, None, 0)
+
+
 def test_a_name_needs_exactly_one_pattern_to_be_left():
     v = np.zeros((4, 7))
     v[0, 1] = v[1, 1] = v[1, 2] = v[3, 6] = 0.5

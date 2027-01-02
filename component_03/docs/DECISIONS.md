@@ -101,6 +101,7 @@
 | 2027-01-02 | The ALERT level of version 1 stays for good. The level with a floor also failed on DEV (0.700 instead of 0.850); H-S7 is reported as a known weakness and H-L1 is dropped | fewer alerts would cost more found events than the plan allows (protocol N2, round 2) |
 | 2027-01-02 | Names of version 2: the 85% row (version 1 plus the distance check), not the row of the written rule (author) | 89% instead of 83% of the known alerts named and right, for 62% instead of 65% of the unknown ones refused; decided before December was opened |
 | 2027-01-02 | Version 1 of the names stays: version 2 failed H-N5 in December (34% instead of 50%). Protocol V2 is frozen with version 1 of both parts | rule of protocol N2, section 4; the new patterns were found (0.912 against 0.069 of the best simple rule), only their names are weak |
+| 2027-01-02 | Evidence on real BTC for the viva (author): the false SEC post, three more false news with documented minutes, and official news as a counter-test (protocol B1). Models are trained again with data before each day only | no public list of proven BTC manipulation exists; the SEC case is the only one with a conviction, and that is for the hack |
 
 ## Open
 | Question | Needed by |

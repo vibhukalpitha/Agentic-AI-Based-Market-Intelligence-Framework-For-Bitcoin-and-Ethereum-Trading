@@ -1,0 +1,26 @@
+status: frozen          # frozen 2027-01-02 with protocol B1, before any score around these moments was seen
+symbol: BTCUSDT         # decides; the other coin is shown
+after_correction_minutes: 15
+cases:                  # UTC; sources in the protocol. `model`: month whose models are used, none = the stored scores
+  sec: {title: "Hacked SEC account, false ETF approval", report: "2024-01-09 21:11", correction: "2024-01-09 21:26", model: "2024-01-01"}
+  etf: {title: "False ETF report of a news site", report: "2023-10-16 13:24", correction: "2023-10-16 13:54", model: "2023-10-01"}
+  pentagon: {title: "Made-up picture of an explosion", report: "2023-05-22 14:06", correction: "2023-05-22 14:27", model: "2023-05-01"}
+  tariff: {title: "False report of a tariff pause", report: "2025-04-07 14:11", correction: "2025-04-07 14:33", model: null}
+main_case: sec          # H-B1; its length is also the length of the news windows
+max_chance: 0.05        # H-B2
+first_month: "2023-05-01"               # models are trained with data before it, then refreshed every month
+last_month: "2024-01-01"
+news:                   # official times in New York; the windows are as long as the one of the case
+  first: "2024-07-01"
+  last: "2026-11-30"
+  other_days: [-14, -7, 7, 14]          # same clock time without listed news = chance
+  cpi:                  # US inflation, Bureau of Labor Statistics
+    clock: "08:30"
+    dates: ["2024-07-11", "2024-08-14", "2024-09-11", "2024-10-10", "2024-11-13", "2024-12-11",
+      "2025-01-15", "2025-02-12", "2025-03-12", "2025-04-10", "2025-05-13", "2025-06-11", "2025-07-15", "2025-08-12", "2025-09-11", "2025-10-24", "2025-12-18",
+      "2026-01-13", "2026-02-13", "2026-03-11", "2026-04-10", "2026-05-12", "2026-06-10", "2026-07-14", "2026-08-12", "2026-09-11", "2026-10-14", "2026-11-10"]
+  fomc:                 # interest rate statement, Federal Reserve: second day of every meeting
+    clock: "14:00"
+    dates: ["2024-07-31", "2024-09-18", "2024-11-07", "2024-12-18",
+      "2025-01-29", "2025-03-19", "2025-05-07", "2025-06-18", "2025-07-30", "2025-09-17", "2025-10-29", "2025-12-10",
+      "2026-01-28", "2026-03-18", "2026-04-29", "2026-06-17", "2026-07-29", "2026-09-16", "2026-10-28"]

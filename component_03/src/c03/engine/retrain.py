@@ -70,7 +70,11 @@ def fit(live, month):
             places[name].append(f)
             models[name].append(m)
             log.info("trained %s for %s in %.0f s", f.name, month, time.time() - t0)
-    # tail ranks: recent normal minutes and as many of TRAIN, as in protocol M4
+    return work, places, *ranks_of(live, models, data, recent, month)
+
+
+def ranks_of(live, models, data, recent, month):
+    """(tail ranks, fusion) from recent normal minutes and as many of TRAIN, as in protocol M4."""
     new = recent.ends(STRETCH)
     normal = data.usable_stretches(data.clean_minutes(split="TRAIN"), STRETCH)
     old = np.sort(np.random.default_rng([int(month.replace("-", "")), 43]).choice(normal, min(len(new), len(normal)), replace=False))
@@ -86,7 +90,7 @@ def fit(live, month):
                         scores[n].append(v)
     scores = {n: np.concatenate(v) for n, v in scores.items()}
     rank = {n: TailRank.fit(scores[n]) for n in inputs}
-    return work, places, {n: r.to_dict() for n, r in rank.items()}, Fusion.fit(live.fusion.channels, {n: rank[n](scores[n]) for n in inputs}).to_dict()
+    return {n: r.to_dict() for n, r in rank.items()}, Fusion.fit(live.fusion.channels, {n: rank[n](scores[n]) for n in inputs}).to_dict()
 
 
 def normal_dev_minutes(n):

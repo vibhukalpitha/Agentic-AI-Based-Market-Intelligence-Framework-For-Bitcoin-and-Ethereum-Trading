@@ -122,6 +122,9 @@ class Namer:
 
 
 def names_at(values, alpha):
+    """One name per row, or None. Without a released level (alpha None) nothing gets a name."""
+    if alpha is None:
+        return np.full(len(values), None, object)
     left = values > alpha
     one = (left.sum(axis=1) == 1) & ~left[:, -1]
     return np.array([classes()[i] if o else None for i, o in zip(left.argmax(axis=1), one)], object)

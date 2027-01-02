@@ -77,6 +77,9 @@ def main(argv=None):
         if argv[:1] == ["validate"]:
             from c03.validate import real_pumps
             return real_pumps.main(argv[1:])
+        if argv[:1] == ["realbtc"]:
+            from c03.validate import real_btc
+            return real_btc.main(argv[1:])
         if argv[:1] == ["publish"]:
             from c03.engine import publish
             return publish.main(argv[1:])

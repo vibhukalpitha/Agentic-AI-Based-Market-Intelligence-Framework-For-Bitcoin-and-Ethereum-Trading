@@ -41,9 +41,10 @@ def draw_background(until, minutes, n, seed=0):
     return np.concatenate(parts)
 
 
-def write(version, places, rank, fusion, levels, trained_until, note, window):
-    """places: {detector: [folder per seed]}"""
-    final, part = root() / version, root() / f"{version}.part"
+def write(version, places, rank, fusion, levels, trained_until, note, window, home=None):
+    """places: {detector: [folder per seed]}. home: another folder than the one of the released versions."""
+    home = home or root()
+    final, part = home / version, home / f"{version}.part"
     if final.exists():
         raise ValueError(f"model version {version} exists already: versions are never changed")
     if part.exists():

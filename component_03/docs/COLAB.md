@@ -32,6 +32,7 @@ into one cell and run it. Every file can be run again after a disconnect; finish
 | `colab/s4_monthly.py` | why some months get too many alerts, other references on DEV and CAL (protocol H7) | CPU, a few minutes |
 | `colab/s6_lists.py` | are two more lists of pumps good enough? 46 pumps of late 2019 that nothing was trained on; the later pumps stay closed | CPU, about an hour |
 | `colab/s6_open.py` | opens the real pumps from 2020 onward, **once** (protocol V2). Only when the author says so | CPU, can go on after a stop |
+| `colab/s6_real_btc.py` | four documented false news on BTC and the minutes of official news: trains the score without the future, then measures once (protocol B1) | GPU (T4), a few hours, can go on after a stop |
 | `colab/s8_version2.py` | version 2 of the ALERT level and of the names, chosen on DEV and CAL (protocol N2) | CPU, about an hour |
 | `colab/s8_round2.py` | last round of version 2 on DEV and CAL: ALERT level with a floor, names with the limit of 80% | CPU, about 10 to 20 minutes |
 | `colab/s8_december.py` | the one test on December 2026: downloads the month, plants two new and six known patterns, scores once (protocol N2, section 4). Only after the author has chosen the names | CPU, about 2 hours, may be stopped |
