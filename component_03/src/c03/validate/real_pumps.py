@@ -256,7 +256,12 @@ def open_pumps():
     files, lost = download(events)
     if not files:
         raise ValueError("no pump with complete files")
-    r = {**begun, "libraries": libraries(), "listed": len(events), "left_out_as_series": series, "without_complete_files": lost, **judge(files, scorer, old, minutes, trained, lists_of(files, events)), "H-V6": product_level(files, events, scorer, minutes), "stress": stress_scope()}
+    held = lists_of(files, events)
+    main, apart = lists.for_the_verdict(held), lambda m: [f for f, x in zip(files, m) if x]
+    if not main.any():
+        raise ValueError("no pump of the main list has complete files")
+    whole = lambda m: {"listed": int((lists.for_the_verdict(events["lists"]) == m).sum()), **judge(apart(main == m), scorer, old, minutes, trained, held[main == m]), "H-V6": product_level(apart(main == m), events, scorer, minutes)}
+    r = {**begun, "libraries": libraries(), "left_out_as_series": series, "without_complete_files": lost, **whole(True), "other_lists": None if main.all() else whole(False), "stress": stress_scope()}
     write_json(folder(), "result_pumps.json", r)
     return r
 
@@ -337,6 +342,10 @@ def markdown(r):
     lines = ["# Real data (protocol V2 and V3)", "", f"{'Opened ' + r['opened'] if 'opened' in r else 'REHEARSAL on the pumps of 2019, which are development data; no validation'}, model version {r['model_version']}, names {r['names'] and r['names']['asked']} asked, settings {r['settings']}.",
              f"{r['listed']} pumps are listed for Binance, {r['events']} have complete files, on {r['coins']} coins; {r['on_new_coins']} of them on coins without a pump in the training. 2 false episodes per coin-day.", ""]
     lines += table(r)
+    if r.get("other_lists"):
+        x = r["other_lists"]
+        h = x["H-V2"]
+        lines += ["", "## Pumps that only the two other lists hold", "", f"{x['listed']} listed, {x['events']} with complete files, on {x['coins']} coins. **H-V7 {'passed' if h['pass'] else 'FAILED'}:** at {h['budget_per_day']} false episodes per coin-day {h['found']:.3f} against {h['price_only']:.3f} of price only, [{h['ci95'][0]:+.3f}, {h['ci95'][1]:+.3f}]. The lines H-V1 to H-V6 below are shown and decide nothing.", "", *table(x), "", "## Main list, more"]
     lines += ["", "By year (pumps, found): " + ", ".join(f"{y}: {n}, {v:.3f}" for y, (n, v) in f["by_year"].items()), f"First alert, median minutes after the announced time: {f['median_minutes_after_the_announcement']}",
               f"Without complete files ({len(r['without_complete_files'])}): {', '.join(r['without_complete_files']) or '-'}", "", "## Is it only an alarm for volatility? (BTC and ETH, TEST, no verdict)", "",
               "| Coin | ALERT minutes | Share of time in stress hours | ALERT minutes in stress hours | Price rule, as many minutes |", "|---|---|---|---|---|"]

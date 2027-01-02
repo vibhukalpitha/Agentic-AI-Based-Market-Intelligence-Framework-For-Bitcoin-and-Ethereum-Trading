@@ -57,7 +57,7 @@ def download(files, events=None):
             build.barstore.write_parquet_atomic(pumps.event_bars(days, e.pair), str(long_file(f)), {"announced_minute": e.announced_minute})
         if i % 10 == 0 or i == len(todo):
             log.info("downloaded %d of %d pumps with a longer history", i, len(todo))
-    return [long_file(f) for f in files if long_file(f).exists()], lost
+    return [long_file(f) for f in files if long_file(f).exists()], [x for x in lost if x in wanted]
 
 
 def states_of(scores, levels, min_share):

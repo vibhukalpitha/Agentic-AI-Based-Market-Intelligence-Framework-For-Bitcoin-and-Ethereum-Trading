@@ -51,6 +51,7 @@ def prepared(small, frozen, monkeypatch):
 def test_real_pumps_are_opened_once_and_go_on_after_a_stop(prepared, monkeypatch, capsys):
     assert cli.main(["validate", "ready"]) == 0 and "still closed" in capsys.readouterr().out and not prepared and not (v.folder() / "pumps_started.json").exists()
     assert cli.main(["validate", "report"]) == 1
+    monkeypatch.setenv("C03_CFG__VALIDATION__STATUS", "proposal")
     assert cli.main(["validate", "open"]) == 1 and "still a draft" in capsys.readouterr().out and not prepared
     monkeypatch.setenv("C03_CFG__VALIDATION__STATUS", "frozen")
     score, seen = v.score_event, []
@@ -70,11 +71,13 @@ def test_real_pumps_are_opened_once_and_go_on_after_a_stop(prepared, monkeypatch
     assert cli.main(["validate", "open"]) == 0
     assert len(seen) == 5 and sorted(prepared) == ["C0BTC", "C1BTC", "C2BTC", "N3BTC", "N4BTC"]                 # nothing downloaded or scored twice
     r = json.loads((v.folder() / "result_pumps.json").read_text())
-    assert (r["listed"], r["events"], r["without_complete_files"]) == (5, 4, ["N4BTC 2020-08-05"]) and r["on_new_coins"] == 3       # only C0 had a pump in the training
-    assert {"fused", "price_only", "xgboost, planted events only", "transformer, planted events only"} <= set(r["detectors"]) and {f"H-V{k}" for k in range(1, 7)} <= set(r) and r["H-V2"]["budget_per_day"] == 0.2 and r["H-V6"]["asked"] == [4, 5]
-    assert {n: x["pumps"] for n, x in r["by_list"].items()} == {"sapienza": 2, "hu": 2, "pumpsense": 1} and r["left_out_as_series"] == 2
-    assert r["detectors"]["price_only"]["recall"] == 1.0 and sum(n for n, _ in r["detectors"]["fused"]["by_year"].values()) == 4
-    assert set(r["stress"]) == {"BTCUSDT", "ETHUSDT"} and "H-V5" in capsys.readouterr().out
+    assert (r["listed"], r["events"], r["without_complete_files"]) == (2, 2, ["N4BTC 2020-08-05"]) and r["on_new_coins"] == 1       # only C0 had a pump in the training
+    assert {"fused", "price_only", "xgboost, planted events only", "transformer, planted events only"} <= set(r["detectors"]) and {f"H-V{k}" for k in range(1, 7)} <= set(r) and r["H-V2"]["budget_per_day"] == 0.2 and r["H-V6"]["asked"] == [2, 5]
+    assert {n: x["pumps"] for n, x in r["by_list"].items()} == {"sapienza": 2, "hu": 1} and r["left_out_as_series"] == 2
+    x = r["other_lists"]                                                                                                     # judged apart, with their own limits
+    assert (x["listed"], x["events"]) == (3, 2) and {n: y["pumps"] for n, y in x["by_list"].items()} == {"hu": 1, "pumpsense": 1} and x["H-V6"]["asked"] == [2, 5]
+    assert r["detectors"]["price_only"]["recall"] == 1.0 and sum(n for n, _ in r["detectors"]["fused"]["by_year"].values()) == 2
+    assert set(r["stress"]) == {"BTCUSDT", "ETHUSDT"} and "H-V7" in capsys.readouterr().out
     monkeypatch.setattr(v, "ready", lambda: pytest.fail("computed a second time"))
     assert cli.main(["validate", "open"]) == 0
 

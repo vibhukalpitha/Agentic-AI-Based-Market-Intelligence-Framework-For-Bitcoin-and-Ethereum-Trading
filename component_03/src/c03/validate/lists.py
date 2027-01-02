@@ -84,6 +84,11 @@ def events(first, last, period, hold_out=False):
     return kept.assign(pair=kept["symbol"] + cfg()["quote"], date=kept["at"].dt.strftime("%Y-%m-%d"), announced_minute=kept["at"].dt.hour * 60 + kept["at"].dt.minute, period=period), int((~t["alone"]).sum())
 
 
+def for_the_verdict(held):
+    """True for the pumps that decide H-V1 to H-V6. The others are judged apart (H-V7), because their lists missed the rule of the check."""
+    return pd.Series(held).str.split("+").map(lambda x: cfg()["verdict_on"] in x).to_numpy(bool)
+
+
 def hold_out():
     """All pumps from 2020 onward. Called by `validate open` only."""
     return events(HOLD_OUT, "9999-12-31", "v2_holdout", hold_out=True)

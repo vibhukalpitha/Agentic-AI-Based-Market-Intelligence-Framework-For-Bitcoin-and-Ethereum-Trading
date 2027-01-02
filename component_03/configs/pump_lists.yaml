@@ -1,7 +1,8 @@
-status: proposal          # fixed together with protocol V2, before any pump from 2020 onward is used
+status: frozen            # 2026-12-30 with protocol V2, before any pump from 2020 onward was used
 exchange: binance
 quote: BTC                # as the pumps of 2018 and 2019
 use: [sapienza, hu, pumpsense]
+verdict_on: sapienza      # H-V1 to H-V6. The two others missed the rule of the check: pumps that only they hold are judged apart (H-V7)
 same_pump_minutes: 60     # messages about the same coin at most this far apart are one pump
 quiet_days: 3             # a pump is left out if the same coin had a listed pump in this many days before: its quiet days would not be quiet
 check:                    # pumps of late 2019 that only the new lists hold (protocol V2, "More lists")

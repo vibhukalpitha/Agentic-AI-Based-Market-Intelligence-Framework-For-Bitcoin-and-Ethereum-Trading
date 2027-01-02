@@ -1,0 +1,18 @@
+status: frozen          # frozen 2027-01-02 with protocol N2, before its first run
+level:                  # ALERT level of version 2: adaptive, a little stricter; chosen on DEV and CAL
+  from: 0.0010
+  to: 0.0034            # the released level
+  step: 0.0001
+  episodes_per_day: 2   # in DEV and in CAL, each on its own
+  months_inside: 0.8    # as in H-S7
+  max_recall_loss: 0.02 # planted DEV events that reach ALERT, against the released level (protocol H7)
+names:                  # when is no name given?
+  mixed: [false, true]                       # teach the trees mixtures of two different patterns as "none of them"
+  alphas: [0.05, 0.1, 0.2, 0.3]              # error rate per pattern, as in protocol N1
+  strange: [0, 0.05, 0.1, 0.2, 0.3]          # a name also needs a distance to known events of that pattern that is usual; 0 = not asked
+  neighbours: 5
+  rows_per_event: 6                          # minutes of an event that the distance uses
+  min_right: 0.8                             # of the shown names, known patterns
+  min_named_and_right: 0.6                   # of all alerts on known patterns (version 1: 0.9)
+  min_refused: 0.5                           # patterns left out of the training: share without a name, mean of the six
+  tie: 0.02                                  # settings this close count as equal, the first one is taken

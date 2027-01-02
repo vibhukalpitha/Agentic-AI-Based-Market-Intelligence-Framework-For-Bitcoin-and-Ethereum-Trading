@@ -86,6 +86,24 @@ def test_pattern_names_are_measured_on_dev_and_keep_test_closed(small, frozen, s
     registry.rollback()
 
 
+def test_version_2_is_chosen_without_the_later_days(small, frozen, scorer, full, monkeypatch, capsys):
+    from c03.engine import registry, version2
+    registry.activate("full", "test")
+    monkeypatch.setenv("C03_CFG__PATTERN__TREES__ROUNDS", "5")
+    later = []
+    real = version2.past_scores
+    monkeypatch.setattr(version2, "past_scores", lambda s: later.append(s) or real(s))
+    assert cli.main(["version2", "report"]) == 1
+    assert cli.main(["version2", "dev"]) == 0
+    r = json.loads((version2.folder() / "result_dev.json").read_text())
+    assert "## Names" in capsys.readouterr().out and set(later) == {"BTCUSDT", "ETHUSDT"}
+    assert len(r["names"]["settings"]) == 40 and r["names"]["version 1"]["strange"] == 0 and 0 <= r["level"]["released"]["recall"] <= 1
+    assert r["names"]["chosen"] is None or r["names"]["chosen"]["fits"]
+    monkeypatch.setattr(version2, "measure", lambda: pytest.fail("computed a second time"))
+    assert cli.main(["version2", "dev"]) == 0
+    registry.rollback()
+
+
 def test_retraining_makes_a_checked_version_and_leaves_confirmed_alerts_out(small, frozen, full, monkeypatch, capsys):
     from c03.engine import bundle, registry, retrain
     from c03.models import refresh

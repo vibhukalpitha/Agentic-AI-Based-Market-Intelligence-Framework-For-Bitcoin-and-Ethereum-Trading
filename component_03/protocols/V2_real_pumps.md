@@ -1,10 +1,11 @@
 # Protocol V2 and V3: real data (S6)
-**Draft of 2026-12-29. The pumps from 2020 onward are closed and stay closed:** the author wants the weaknesses repaired first (`docs/REAL_DATA_PLAN.md`). No later pump was downloaded, counted or looked at. The text is made final before the opening. Settings: `configs/validation.yaml`.
+**Written to the end on 2026-12-30, on hold since 2027-01-02:** the author first wants version 2 of the ALERT level and of the names (`protocols/N2_version2.md`). Only H-V5 and H-V6 can change by that: they judge the version that is released then, and it is written here before the opening. The rest is final.
+No pump from 2020 onward was downloaded, counted or looked at. They are opened once, when the author says so. Until then `configs/validation.yaml` says `proposal` and the command refuses. Settings: `configs/validation.yaml`, `configs/pump_lists.yaml`.
 `python -m c03 validate rehearse` runs the same measurement on the 52 pumps of July to December 2019. They are development data: weaknesses may be found and repaired there, nothing is proven.
 
 ## V2. Real pumps
-**Events:** all Binance pumps against BTC from 1 January 2020 onward in the public list of [La Morgia et al.](https://github.com/SystemsLab-Sapienza/pump-and-dump-dataset) (messages of Telegram groups that announced a pump), at the version that was fixed in S2, and in two more lists ("More lists" below). The pumps before July 2019 were used for training, those of July to December 2019 for choices. No model, limit or choice has seen a later one.
-An event is left out only if Binance has no complete trade files for the coin on that day and the 7 days before. Those are listed.
+**Events of the verdict:** all Binance pumps against BTC from 1 January 2020 onward in the public list of [La Morgia et al.](https://github.com/SystemsLab-Sapienza/pump-and-dump-dataset) (messages of Telegram groups that announced a pump), at the version that was fixed in S2. Pumps of two more lists are judged apart ("More lists" below). The pumps before July 2019 were used for training, those of July to December 2019 for choices. No model, limit or choice has seen a later one.
+An event is left out only if Binance has no complete trade files for the coin on that day and the 7 days before (those are listed), or if its coin had another listed pump in the 3 days before (counted).
 
 **What is judged:** the released model version as it is (score SEQ4AG, detectors, ranks, fusion) and the released names of patterns. Nothing is trained, chosen or set with these pumps.
 
@@ -19,6 +20,7 @@ The level of the live service (p-value against the coin's own scored week) needs
 | H-V3 | it is not clearly worse than that rule | recall at least the recall of price only - 0.05 |
 | H-V4 | models that saw **only planted events** find real pumps (round 1 of protocol M1, each of XGBoost and transformer) | recall minus chance: 95% interval above 0, for both |
 | H-V5 | the names of real pumps are right | at least 80% of the shown names of found pumps are "Pump-and-dump-like" |
+| H-V7 | on pumps that only the two other lists hold, at 0.2 false episodes per coin-day, the score finds more than price only ("Decision on the lists") | difference: 95% interval above 0 |
 | H-V6 | the ALERT level of the product, p-value against the coin's own past week, reacts to real pumps | ALERT at the pump minus the same time on the quiet days: 95% interval above 0. Pumps with complete files for 15 days before; the others are listed |
 
 For H-V5 the minute with the highest score in the window is asked, with the released error rate. "No clear match" is no name; how often that happens is shown beside it.
@@ -57,6 +59,17 @@ Two more public lists: [Hu et al.](https://github.com/Bayi-Hu/Pump-and-Dump-Dete
 Rule: a list is used for the later pumps if **price only** finds at least 80% of its pumps at 2 false episodes per coin-day. A wrong coin, exchange or time would show there. The rule never looks at our score.
 The same run also gives H-V1 to H-V6 on these 46 pumps. That is a small first look at pumps nobody has used. It is reported whatever it says, and after it they are development data.
 If a list fails, its name is taken out of `use`; the others stay.
+
+### Decision on the lists (2026-12-30, after the check, before the opening)
+Result: `results/S6_lists_2019.md`. Price only finds 0.600 (Hu) and 0.607 (PumpSense) of their pumps, so **both lists missed the rule of 80%.** The rule stays as written, and the score is not used as an argument for taking them in.
+- **H-V1 to H-V6 are decided on the Sapienza list alone**, as planned from the start.
+- The pumps from 2020 onward that only the two other lists hold are measured in the same run, apart, with their own limits. This differs from the sentence above ("its name is taken out") and is said openly. They answer one question that came up on the 45 pumps of 2019:
+  **H-V7:** on pumps that only the two other lists hold, the score finds more than the price move alone, at 0.2 false episodes per coin-day. Pass: 95% interval of the difference above 0.
+  These pumps were seen by nobody in this project, so the question is tested on fresh data. Everything else about them is shown and decides nothing.
+- What stays open for H-V7: some of these entries may be wrong (coin, exchange or time). Wrong entries make both ways miss, so they lower both numbers. They cannot make the score look better than price only by themselves.
+- A pump of the main list whose coin had a pump in **any** list in the 3 days before is left out. This rule knows no price and no score.
+
+Expected: H-V2 may fail on the main list and H-V7 may pass. Then the text says exactly that: as good as a price rule on the pumps of the first list, better on the others. Neither replaces the other.
 
 ## Repair round 1 (written 2026-12-29, after the first rehearsal, before the second)
 First rehearsal: `results/S6_rehearsal_2019.md`. The second one uses the same 52 pumps of 2019 (`python -m c03 validate level`, settings `configs/rehearsal.yaml`). **The Integrity Score, its detectors, ranks and levels are not changed:** they are frozen since TEST. Only how the later pumps are judged may change, by the rules below.

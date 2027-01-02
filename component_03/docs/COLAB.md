@@ -31,6 +31,8 @@ into one cell and run it. Every file can be run again after a disconnect; finish
 | `colab/s6_level.py` | second rehearsal on the pumps of 2019: fewer false alerts, the ALERT level of the product, detectors that find nothing | CPU |
 | `colab/s4_monthly.py` | why some months get too many alerts, other references on DEV and CAL (protocol H7) | CPU, a few minutes |
 | `colab/s6_lists.py` | are two more lists of pumps good enough? 46 pumps of late 2019 that nothing was trained on; the later pumps stay closed | CPU, about an hour |
+| `colab/s6_open.py` | opens the real pumps from 2020 onward, **once** (protocol V2). Only when the author says so | CPU, can go on after a stop |
+| `colab/s8_version2.py` | version 2 of the ALERT level and of the names, chosen on DEV and CAL (protocol N2) | CPU, about an hour |
 | `colab/draw_figures.py` | draws the stored results as pictures into `figures/` in Drive and shows them; results that are not ready are listed as "later" | CPU |
 
 The code itself comes from GitHub, so push before running a cell. Data goes to `MyDrive/integritysense_data`.
