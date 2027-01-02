@@ -88,3 +88,16 @@ def test_burden_counts_months_and_episodes():
     b = version2.burden({"X": t}, 0.001, False, "2024-07", "2024-07")
     assert b == {"months": 1, "inside": 1, "episodes_per_day": pytest.approx(1.44, abs=0.02)}
     assert version2.levels()[0] == 0.001 and version2.levels()[-1] == 0.0034 and len(version2.levels()) == 25
+
+
+def test_the_floor_keeps_the_level_up_after_a_long_event():
+    from c03.scoring import integrity
+    p = np.r_[np.zeros(60), np.ones(200)]
+    free, kept = (integrity.adaptive_level(p, 0.003, 0.05, floor=f) for f in (0.0, 0.5))
+    assert free[60] == 0 and kept[60] == pytest.approx(0.0015) and kept.min() >= 0.0015 - 1e-12 and free[0] == kept[0] == 0.003
+
+
+def test_the_floor_of_the_author_is_kept():
+    row = lambda a, named, refused: {"alpha": a, "right_of_named": 0.95, "named_and_right": named, "refused": refused}
+    rows = [row(1, 0.9, 0.37), row(2, 0.81, 0.55), row(3, 0.82, 0.56), row(4, 0.6, 0.9)]
+    assert version2.names_at_floor(rows, 0.8)["alpha"] == 2 and version2.names_at_floor(rows, 0.5)["alpha"] == 4 and version2.names_at_floor(rows, 0.95) is None

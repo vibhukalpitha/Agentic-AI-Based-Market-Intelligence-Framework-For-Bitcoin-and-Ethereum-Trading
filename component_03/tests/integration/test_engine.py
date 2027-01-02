@@ -100,6 +100,11 @@ def test_version_2_is_chosen_without_the_later_days(small, frozen, scorer, full,
     assert len(r["names"]["settings"]) == 40 and r["names"]["version 1"]["strange"] == 0 and 0 <= r["level"]["released"]["recall"] <= 1
     assert r["names"]["chosen"] is None or r["names"]["chosen"]["fits"]
     monkeypatch.setattr(version2, "measure", lambda: pytest.fail("computed a second time"))
+    monkeypatch.setattr(version2, "choose_names", lambda *a: pytest.fail("the names come from the stored table"))
+    monkeypatch.setenv("C03_CFG__VERSION2_ROUND2__LEVEL__FROM", "0.003")
+    assert cli.main(["version2", "round2"]) == 0 and "with a floor" in capsys.readouterr().out
+    two = json.loads((version2.folder() / "result_round2.json").read_text())
+    assert len(two["level"]["rows"]) == 9 and two["level"]["released_recall"] == r["level"]["released"]["recall"] and set(two["names"]["floors"]) == {"0.85", "0.8", "0.75", "0.7"}
     assert cli.main(["version2", "dev"]) == 0
     registry.rollback()
 

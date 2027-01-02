@@ -1,0 +1,9 @@
+status: frozen          # frozen 2027-01-02 with protocol N2, section 6, before its run
+level:                  # adaptive level that cannot fall below a part of its base
+  floors: [0.25, 0.5, 0.75]
+  from: 0.0020
+  to: 0.0034
+  step: 0.0002
+names:
+  min_named_and_right: 0.8      # the author's floor: a lost name on a known pattern is a loss
+  shown_floors: [0.85, 0.8, 0.75, 0.7]

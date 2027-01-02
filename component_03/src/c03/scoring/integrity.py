@@ -38,13 +38,13 @@ def p_values(scores, minutes=None, min_share=None):
     return p.where(s.notna() & (known - 1 >= need)).to_numpy()
 
 
-def adaptive_level(p, level, step, start=None):
-    """ACI (Gibbs and Candes 2021): the level falls after an alert and creeps up while there is none. Value before each minute, the first one is `start`."""
+def adaptive_level(p, level, step, start=None, floor=0.0):
+    """ACI (Gibbs and Candes 2021): the level falls after an alert and creeps up while there is none. Value before each minute, the first one is `start`. It never falls below `floor` times the level."""
     out, a, gamma = np.empty(len(p)), level if start is None else start, step * level
     for i, v in enumerate(p):
         out[i] = a
         if v == v:
-            a = min(max(a + gamma * (level - (v <= a)), 0.0), 10 * level)
+            a = min(max(a + gamma * (level - (v <= a)), floor * level), 10 * level)
     return out
 
 

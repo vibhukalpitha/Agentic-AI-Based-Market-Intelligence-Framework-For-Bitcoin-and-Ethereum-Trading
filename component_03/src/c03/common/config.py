@@ -10,7 +10,7 @@ import yaml
 from c03.common import paths
 
 PREFIX = "C03_CFG__"
-NAMES = ("data", "features", "models", "scoring", "splits", "synth", "extension", "fake_breakout", "placebo", "unseen", "relations", "refresh", "scan", "orderbook", "orderbook_detector", "evidence", "release", "impact", "pattern", "validation", "rehearsal", "pump_lists", "version2", "api")
+NAMES = ("data", "features", "models", "scoring", "splits", "synth", "extension", "fake_breakout", "placebo", "unseen", "relations", "refresh", "scan", "orderbook", "orderbook_detector", "evidence", "release", "impact", "pattern", "validation", "rehearsal", "pump_lists", "version2", "version2_round2", "api")
 
 
 def load(name):

@@ -21,6 +21,8 @@ Version 1 gave a name to 75% of the F8 alerts. Two additions are tried, alone an
 - **Choice on planted DEV alerts** (40 settings): each of the six patterns is left out of the training in turn and then asked. Among the settings with at least 80% right names and at least 60% of all alerts named and right (version 1: 90%), the one that refuses most of the left-out patterns, mean of the six; within 0.02 the first in the list. It goes on only if that mean is at least 50%.
 - More refusals cost names of known patterns. Both numbers are shown.
 - F8 is not used for anything here.
+- **Change of 2027-01-02, before any DEV result was seen:** the author counts a lost name on a known pattern as a real loss. 60% is too low a floor. Only settings that keep at least **80%** of all known-pattern alerts named and right may go on (version 1: 90%). If none of them refuses half of the left-out patterns, version 1 of the names stays.
+  The run itself still prints its choice at 60%, because it was handed over before; that choice is not used. Names lost on known patterns and wrong names avoided are shown side by side, and the author decides before December is opened.
 
 ## 4. December 2026, once
 Runs only for a part that passed on DEV, after its settings are fixed. Scored by model version 2026-12-01.
@@ -51,5 +53,20 @@ H-N5 to H-N6 rest on planted events and are as strong as the other tests of that
 ## 5. The real pumps afterwards
 The pumps from 2020 onward stay closed until section 4 is done. H-V1 to H-V4 and H-V7 judge the score, which does not change. H-V5 (names) and H-V6 (ALERT level) judge whichever version is released then. That version is written into protocol V2 before the opening.
 
-## Result
+## Result of round 1 (2027-01-02, Colab CPU, code 5d394eb, settings b185f938a91d, model version 2026-12-01)
+**ALERT level: failed on DEV.** The largest adaptive level that keeps both limits is 0.0027: 18 of 18 DEV months and 12 of 12 CAL months inside, 1.95 and 1.65 episodes per day. But only **0.569** of the planted DEV events still get an ALERT, against 0.850 with the released level; at most 0.02 less was allowed. A second look at TEST (no proof): 28 of 28 months, 1.53 a day. By the rule version 1 stays.
+
+**Names:** at the floor of 60% the run chose mixtures, alpha 0.05, strange 0.2: names on 61% of 140 known alerts, all right; 82% of the left-out patterns refused (version 1: 90% named and right, 37% refused). That choice is **not used**: the author's floor is 80% (section 3). None of the eight printed settings keeps more than 71%; the others are in the stored result.
+
+## 6. Round 2 (written 2027-01-02, after round 1 and before it ran)
+**Why the level failed.** The adaptive level falls by 5% of its base with every ALERT minute. Twenty ALERT minutes in a row bring it to zero, and one step back up takes hours. So after one long event the system is nearly blind for the rest of the day. The planted days hold eight events each, which makes this look worse than on a real day, but a manipulator could use it: a loud event first, the real one afterwards. This follows from the formula.
+**Level with a floor:** the same adaptive level, but never below 25%, 50% or 75% of its base; base 0.0020 to 0.0034 in steps of 0.0002. The floor is a DESIGN CHOICE.
+- Same two limits as in section 2, on DEV and on CAL. Among the settings that keep them, the one with the most planted DEV events found. Same condition: at most 0.02 below the released level (0.850), measured as before with all eight events of a day.
+- Also shown, without a verdict: every event judged as if it were the only one of its day.
+- This is the last round for the level. If it fails, version 1 stays, H-S7 stays a known weakness, and December is not used for it.
+
+**Names:** nothing is trained again. The 40 stored settings of round 1 are read with the floor of 80%; same rule otherwise. The best setting for 85%, 80%, 75% and 70% is shown beside it, so that the author sees what every lost name buys.
+**The author decides about the names before December is opened.** A floor below 80% could only be taken by the author and would be written down as such.
+
+## Result of round 2
 Not run yet.

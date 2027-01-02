@@ -96,6 +96,8 @@
 | 2026-12-30 | The later pumps come from three public lists, each pump once. A new list is used only if the price rule finds 80% of its pumps of late 2019 | more real pumps give a clearer answer; the rule looks at the list, not at our score |
 | 2026-12-30 | Both new lists missed that rule. The verdict on real pumps is made on the Sapienza list alone; pumps that only the new lists hold are judged apart as H-V7. Protocol V2 is final | the rule was written first and is kept; taking the lists in because our score does well on them would choose the test in our favour |
 | 2027-01-02 | Version 2 of the ALERT level and of the names before the real pumps are opened (author). Chosen on DEV and CAL, tested once on December 2026; H-S7 and H-N3 stay reported as failed | the author wants the two failed parts repaired; TEST is used, December was never scored (protocol N2) |
+| 2027-01-02 | Version 2 of the names must keep at least 80% of the alerts on known patterns named and right; the first proposal was 60% | the author counts a lost name on a known pattern as a loss; written before any result was seen |
+| 2027-01-02 | The stricter adaptive level failed on DEV (0.569 of the planted events instead of 0.850). One last round with a floor under the level | after a long event the level falls to zero and the system is blind for hours (protocol N2, section 6) |
 
 ## Open
 | Question | Needed by |
