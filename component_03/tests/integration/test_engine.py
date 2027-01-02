@@ -109,6 +109,52 @@ def test_version_2_is_chosen_without_the_later_days(small, frozen, scorer, full,
     registry.rollback()
 
 
+def test_december_opens_once_after_the_authors_choice(small, frozen, scorer, full, monkeypatch, capsys):
+    import made_up_market as mm
+
+    from c03.data import barstore
+    from c03.engine import december, registry
+    from c03.scoring import run
+    from c03.synth import plan
+    registry.activate("full", "test")
+    for k, v in {"PATTERN__TREES__ROUNDS": "5", "DECEMBER__FIRST": "2024-01-30", "DECEMBER__LAST": "2024-02-02", "DECEMBER__DAYS": '{"new": 1, "known": 1}'}.items():
+        monkeypatch.setenv(f"C03_CFG__{k}", v)
+    assert cli.main(["pattern", "dev"]) == 0
+    monkeypatch.setenv("C03_CFG__VERSION2_CHOICE__STATUS", "proposal")
+    assert cli.main(["version2", "december"]) == 1 and "December stays closed" in capsys.readouterr().out
+    monkeypatch.setenv("C03_CFG__VERSION2_CHOICE__STATUS", "frozen")
+    assert cli.main(["version2", "december"]) == 1 and "not in the Bar Store" in capsys.readouterr().err
+    rows, made = plan.build_december(), []
+    rows["family"] = rows["family"].replace("F1_pump_dump", "F2_wash")                             # the small market has no pump templates
+    try:
+        for s in ("BTCUSDT", "ETHUSDT"):
+            for i, d in enumerate(december.days_between(*december.month())):
+                trades = mm.one_day(s, d, [50 + i, ord(s[0])])
+                made.append(barstore.paths(december.store(), s, d)[0])
+                barstore.write_parquet_atomic(barstore.compute_bars(trades, d, s)[0], made[-1], {})
+                for v, g in rows[(rows.symbol == s) & (rows.date == d)].groupby("version"):
+                    mm.plant(december.paths.injected_dir("december") / v, plan.settings_hash("december"), trades, s, d, g)
+        assert cli.main(["version2", "december-ready"]) == 0 and not (december.folder() / "started.json").exists()
+        assert cli.main(["version2", "december"]) == 0
+        assert "H-S11" in (out := capsys.readouterr().out)
+        print(out)
+        r = december.measure()
+        assert r["A"]["new"]["found"]["events"] == r["B"]["known"]["found"]["events"] == 16 and set(r["A"]["new"]["found"]["by_pattern"]) == {"F9_marking_close", "F10_floor_ceiling"}
+        assert r["names_released"] == (r["H-N5"]["pass"] and r["H-N6"]["pass"]) and set(r["released_level"]) == {"BTCUSDT", "ETHUSDT"}
+        real = np.load(december.folder() / "scores" / "real_BTCUSDT.npz")["fused"]
+        times, z = run.History.read("BTCUSDT", "2024-01-27", "2024-01-28")                              # the week before is scored as in every earlier result
+        usual = full.table(z, first=int(np.searchsorted(times, pd.Timestamp("2024-01-28", tz="UTC"))))["fused"]
+        assert len(usual) == 1440 and np.allclose(real[:1440], usual, atol=1e-4, equal_nan=True) and np.isfinite(usual).mean() > 0.5
+        monkeypatch.setattr(december, "ready", lambda: pytest.fail("opened a second time"))
+        assert cli.main(["version2", "december"]) == 0
+        with pytest.raises(ValueError, match="nothing can be changed"):
+            december.start({"choice": "another"})
+    finally:
+        for f in made:
+            december.os.unlink(f)
+        registry.rollback()
+
+
 def test_retraining_makes_a_checked_version_and_leaves_confirmed_alerts_out(small, frozen, full, monkeypatch, capsys):
     from c03.engine import bundle, registry, retrain
     from c03.models import refresh

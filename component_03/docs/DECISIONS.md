@@ -98,6 +98,8 @@
 | 2027-01-02 | Version 2 of the ALERT level and of the names before the real pumps are opened (author). Chosen on DEV and CAL, tested once on December 2026; H-S7 and H-N3 stay reported as failed | the author wants the two failed parts repaired; TEST is used, December was never scored (protocol N2) |
 | 2027-01-02 | Version 2 of the names must keep at least 80% of the alerts on known patterns named and right; the first proposal was 60% | the author counts a lost name on a known pattern as a loss; written before any result was seen |
 | 2027-01-02 | The stricter adaptive level failed on DEV (0.569 of the planted events instead of 0.850). One last round with a floor under the level | after a long event the level falls to zero and the system is blind for hours (protocol N2, section 6) |
+| 2027-01-02 | The ALERT level of version 1 stays for good. The level with a floor also failed on DEV (0.700 instead of 0.850); H-S7 is reported as a known weakness and H-L1 is dropped | fewer alerts would cost more found events than the plan allows (protocol N2, round 2) |
+| 2027-01-02 | Names of version 2: the 85% row (version 1 plus the distance check), not the row of the written rule (author) | 89% instead of 83% of the known alerts named and right, for 62% instead of 65% of the unknown ones refused; decided before December was opened |
 
 ## Open
 | Question | Needed by |

@@ -68,5 +68,23 @@ The pumps from 2020 onward stay closed until section 4 is done. H-V1 to H-V4 and
 **Names:** nothing is trained again. The 40 stored settings of round 1 are read with the floor of 80%; same rule otherwise. The best setting for 85%, 80%, 75% and 70% is shown beside it, so that the author sees what every lost name buys.
 **The author decides about the names before December is opened.** A floor below 80% could only be taken by the author and would be written down as such.
 
-## Result of round 2
-Not run yet.
+## Result of round 2 (2027-01-02, Colab CPU, code 0201efa, settings 2668f9e39f82, model version 2026-12-01)
+**ALERT level: failed again, closed.** Best setting that keeps both limits: floor 0.75, level 0.0022 (DEV 14 of 18 months and 1.87 episodes a day, CAL 11 of 12 and 1.54). It finds 0.700 of the planted DEV events, 0.800 when every event is judged alone, against 0.850 with the released level. By the rule version 1 stays, H-S7 stays a known weakness, **H-L1 is dropped** and December is not used for the level (its alerts are shown without a verdict).
+
+**Names,** 140 alerts on known patterns:
+| Floor | Mixtures, alpha, strange | Get a name | Right of the named | Named and right | Left-out patterns without a name | F1, F2, F3, F4, F5, F6 |
+|---|---|---|---|---|---|---|
+| version 1 | no, 0.1, 0 | 94% | 96% | 90% | 37% | 58, 26, 64, 0, 8, 67% |
+| 85% | no, 0.1, 0.05 | 91% | 98% | 89% | 62% | 96, 93, 82, 20, 12, 72% |
+| 80%, choice of the rule | no, 0.05, 0.05 | 83% | 100% | 83% | 65% | 96, 93, 91, 24, 42, 44% |
+| 75% | yes, 0.1, 0.05 | 78% | 100% | 78% | 69% | 96, 93, 96, 24, 50, 56% |
+| 70% | yes, 0.05, 0.05 | 71% | 100% | 71% | 76% | 96, 93, 100, 28, 67, 72% |
+
+The 85% row is version 1 (same trees, same alpha) plus the distance check. Sweeps (F4) and trading at an unusual hour (F5) still get a wrong name most of the time when nobody has shown them: in the features they look like other patterns.
+
+## 7. How December is run (written 2027-01-02, before the author's choice and before any minute of December was scored)
+- **The author chose the 85% row on 2027-01-02, 07:23 UTC, before December was opened** (no mixtures, alpha 0.1, strange 0.05; `configs/version2_choice.yaml`, frozen). The written rule (floor 80%) picks another row, so this is a **decision of the author**, made after seeing the DEV table and not the December data: the row of the rule refuses 3 points more of the unknown patterns and loses 6 points of right names on known ones. The pass marks of H-N5 and H-N6 stay as they were.
+- Days: seed 20270102, 2 to 31 December 2026 (one day of embargo), 10 coin-days per coin with F9 and F10 and 10 other ones with F1 to F6 (`configs/december.yaml`, code `synth/injectors.py`).
+- Each coin's week before December is scored by the same model version, as it would be live. Recall at 2 false episodes per symbol-day uses the untouched minutes of December; the simple rules are the four of the main TEST and the best of them is taken after the fact, which favours the rules.
+- F9 chooses its own start so that it ends at the hour; its price is back after 10 minutes. F10 gives the price back over the usual 60-minute tail.
+- Opened once: a stopped run goes on, another setting is refused (`engine/december.py`).

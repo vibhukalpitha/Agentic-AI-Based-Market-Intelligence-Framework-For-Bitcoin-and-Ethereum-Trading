@@ -1,0 +1,2 @@
+status: frozen          # chosen by the author on 2027-01-02, 07:23 UTC, before any minute of December 2026 was scored (protocol N2, section 7)
+names: {mixed: false, alpha: 0.1, strange: 0.05}

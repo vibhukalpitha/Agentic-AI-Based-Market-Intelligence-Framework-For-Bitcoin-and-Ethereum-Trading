@@ -1,4 +1,4 @@
-"""Version 2 of two parts that failed on TEST (protocol N2): python -m c03 version2 dev | round2 | report.
+"""Version 2 of two parts that failed on TEST (protocol N2): python -m c03 version2 dev | round2 | december-ready | december | report.
 
   the ALERT level   adaptive and a little stricter, so that the months and the number of alerts per day both hold (H-S7)
   the names         "no clear match" more often for patterns that nobody has shown (H-N3)
@@ -276,11 +276,18 @@ def markdown(r):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="c03 version2")
-    ap.add_argument("cmd", choices=["dev", "round2", "report"])
+    ap.add_argument("cmd", choices=["dev", "round2", "december-ready", "december", "report"])
     a = ap.parse_args(argv)
     c03_logging.setup()
     f = folder() / "result_dev.json"
     try:
+        if a.cmd.startswith("december"):
+            from c03.engine import december
+            if a.cmd == "december":
+                print(december.markdown(december.measure()))
+            else:
+                print(f"READY: {december.ready()[2]}. December 2026 is still closed.")
+            return 0
         if a.cmd == "round2":
             print(markdown_round2(round2()))
             return 0

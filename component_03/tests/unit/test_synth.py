@@ -230,3 +230,38 @@ def test_placebo_keeps_the_place_and_is_tiny_against_a_usual_minute(trades, mode
     assert (a.start_minute, a.end_minute) == (b.start_minute, b.end_minute) and len(mixed) == len(trades.drop_duplicates()) + b.added_trades
     assert b.added_trades <= max(0.02 * minutes * np.exp(day.n_med) + 0.5, 1) and b.added_volume <= 0.02 * minutes * np.exp(day.v_med) + 1e-5 * b.added_trades
     assert abs(b.price_move) <= 0.02 * day.sigma + 1e-12 and np.sign(b.price_move) == np.sign(a.price_move)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_marking_the_close_ends_at_a_full_hour_and_fades(trades, seed):
+    normal = barstore.compute_bars(trades, DATE, "BTCUSDT")[0]
+    _, e, m = run(trades, "F9_marking_close", seed=seed, version="AB"[seed % 2])
+    d, sigma = e.end_minute - e.start_minute, injectors.Day(trades, DATE, "BTCUSDT").sigma
+    added = m.volume - normal.volume
+    assert e.end_minute % 60 == 0 and d in (3, 5, 10) and abs(e.end_minute - 600) <= 60
+    assert added[e.end_minute - 1] > added[e.start_minute] > 0 and added.drop(range(e.start_minute, e.end_minute)).abs().max() < 1e-6
+    assert abs(np.log(m.close[e.end_minute - 1] / normal.close[e.end_minute - 1])) > 7 * sigma and abs(e.price_move) == pytest.approx(10 * sigma)
+    assert abs(np.log(m.close[e.end_minute + 10] / normal.close[e.end_minute + 10])) < 1e-6
+    inside = m.loc[e.start_minute:e.end_minute - 1]
+    assert np.sign(inside.signed_volume.sum()) == np.sign(e.price_move)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_floor_or_ceiling_takes_the_movement_away_and_gives_it_back(trades, seed):
+    normal = barstore.compute_bars(trades, DATE, "BTCUSDT")[0]
+    _, e, m = run(trades, "F10_floor_ceiling", seed=seed, version="AB"[seed % 2])
+    at = slice(e.start_minute, e.end_minute - 1)
+    spread = lambda x: np.log(x.close.loc[at] / normal.close[e.start_minute - 1]).std()
+    assert e.end_minute - e.start_minute in (15, 30, 45) and spread(m) < 0.4 * spread(normal)
+    assert ((m.volume - normal.volume).loc[at] > 0).all() and abs(np.log(m.close[e.affected_until] / normal.close[e.affected_until])) < 1e-6
+    assert abs((m.signed_volume - normal.signed_volume).loc[at].sum() / (m.volume - normal.volume).loc[at].sum()) > 0.5
+
+
+def test_december_days_are_new_and_hold_either_the_new_or_the_known_patterns():
+    p, cfg = plan.build_december(), config.load("december")
+    pd.testing.assert_frame_equal(p, plan.build_december())
+    assert p.date.between("2026-12-02", "2026-12-31").all() and p.event_id.is_unique and set(p.split) == {"LIVE_T"}
+    new, known = (set(g[["symbol", "date"]].itertuples(index=False, name=None)) for _, g in p.groupby(~p.family.isin(cfg["families"])))
+    assert len(new) == len(known) == 20 and not new & known and p.groupby(["symbol", "date", "version"]).size().eq(8).all()
+    assert set(p[p.family.isin(cfg["families"])].family) == {"F9_marking_close", "F10_floor_ceiling"} and not set(cfg["families"]) & set(config.load("synth")["families"])
+    assert len({plan.settings_hash(k) for k in (False, True, "fake_breakout", "placebo", "december")}) == 5

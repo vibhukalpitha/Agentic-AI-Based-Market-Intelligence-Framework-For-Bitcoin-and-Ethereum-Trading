@@ -28,23 +28,24 @@ def longest(family, spec):
     return 8 if family == "F1_pump_dump" else max(spec.get("minutes", [1]))      # keeps the frozen event places
 
 
-def _split_rows(rng, split, index, pool, n_days, versions, seed, prefix, families=None):
-    """The events of one split: days spread over the pool, families and levels in balanced random order."""
+def _split_rows(rng, split, index, pool, n_days, versions, seed, prefix, families=None, coin_days=None):
+    """The events of one split: days spread over the pool, families and levels in balanced random order. coin_days: fixed (symbol, date) pairs instead."""
     cfg, symbols = config.load("synth"), config.load("data")["symbols"]
     families = families or cfg["families"]
     combos = list(itertools.product(families, cfg["levels"]))
     slot, rows = (1440 - cfg["first_minute"]) // cfg["events_per_day"], []
-    block = np.array_split(np.arange(len(pool)), n_days)                  # spread the days over the whole split
-    days = [pool[rng.choice(b)] for b in block]
+    if coin_days is None:
+        block = np.array_split(np.arange(len(pool)), n_days)              # spread the days over the whole split
+        coin_days = [(symbols[i % len(symbols)], pool[rng.choice(b)]) for i, b in enumerate(block)]
     need = n_days * cfg["events_per_day"]
     queue = [combos[i] for _ in range(-(-need // len(combos))) for i in rng.permutation(len(combos))][:need]
-    for i, day in enumerate(days):
+    for i, (symbol, day) in enumerate(coin_days):
         for j in range(cfg["events_per_day"]):
             family, level = queue.pop()
             room = slot - cfg["min_gap_minutes"] - longest(family, families[family])
             start = cfg["first_minute"] + j * slot + int(rng.integers(0, room))
             for v, version in enumerate(versions):
-                rows.append({"event_id": f"{prefix}-{i:03d}-{j}-{version}", "split": split, "symbol": symbols[i % len(symbols)],
+                rows.append({"event_id": f"{prefix}-{i:03d}-{j}-{version}", "split": split, "symbol": symbol,
                              "date": day, "version": version, "family": family, "level": level, "start_minute": start,
                              "seed": [seed, index, i, j, v]})
     return rows
@@ -73,6 +74,20 @@ def build_fake_breakout(exclude=("2023-03-24",)):
     return pd.DataFrame(_split_rows(np.random.default_rng(cfg["seed"]), cfg["split"], 0, pool, cfg["days"], cfg["versions"], cfg["seed"], "F8", {FAKE_BREAKOUT: cfg["family"]}))
 
 
+def build_december():
+    """Protocol N2, section 4: coin-days with the two new patterns and other coin-days with the six known ones."""
+    cfg, out = config.load("december"), []
+    rng, pool = np.random.default_rng(cfg["seed"]), pd.date_range(cfg["first"], cfg["last"]).strftime("%Y-%m-%d").to_numpy()
+    order = {s: rng.permutation(pool) for s in config.load("data")["symbols"]}
+    first = 0
+    for index, (name, families) in enumerate((("new", cfg["families"]), ("known", None))):
+        n = cfg["days"][name]
+        coin_days = sorted(((s, d) for s, days in order.items() for d in days[first:first + n]), key=lambda x: (x[1], x[0]))
+        out += _split_rows(rng, "LIVE_T", index, None, len(coin_days), cfg["versions"], cfg["seed"], f"DEC-{name}", families, coin_days)
+        first += n
+    return pd.DataFrame(out)
+
+
 def build_placebo():
     """The DEV events of version A once more, made so small that almost nothing is there (protocol T1, section 5)."""
     cfg, p = config.load("placebo"), build_plan()
@@ -83,6 +98,6 @@ def build_placebo():
 def settings_hash(extension=False):
     """Stamp of every injected file: it says which settings built it."""
     synth = config.load("synth")
-    if extension in ("fake_breakout", "placebo"):
+    if extension in ("fake_breakout", "placebo", "december"):
         return sha256_config({"synth": synth, extension: config.load(extension)})
     return sha256_config({"synth": synth, "extension": config.load("extension")} if extension else synth)

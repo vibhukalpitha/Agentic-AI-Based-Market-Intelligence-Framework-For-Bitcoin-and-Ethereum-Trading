@@ -215,7 +215,27 @@ def _fake_breakout(day, ev, s, cfg, rng):
     return t, q, b, [(0, 0), (push, top), (push + hold, top), (d, 0)], d
 
 
-FAMILIES = {"F1_pump_dump": _pump, "F2_wash": _wash, "F3_rush_burst": _burst, "F4_sweep": _sweep, "F5_contextual": _contextual, "F6_drift": _drift, FAKE_BREAKOUT: _fake_breakout}
+def _marking_close(day, ev, s, cfg, rng):
+    """One-sided trading that grows until a full hour; the price it has made fades afterwards (protocol N2)."""
+    d, up = 60 - ev.start % 60, rng.random() < 0.5
+    v = _target(day.v_med, day.v_mad, s["volume_z"][ev.level], cfg["max_multiple"]) - np.exp(day.v_med)
+    t, q, b = _ramp(day, ev, ev.start + np.arange(d), np.arange(1, d + 1) / d, v / np.exp(day.v_med - day.n_med), v, np.full(d, s["one_sided"] if up else 1 - s["one_sided"]), rng)
+    top = (1 if up else -1) * s["price_z"][ev.level] * day.sigma
+    return t, q, b, [(0, 0), (d, top), (d + s["fade_minutes"], 0)], d
+
+
+def _floor_ceiling(day, ev, s, cfg, rng):
+    """Every minute much trading against one level that does not give way: most of the real movement is taken out (protocol N2)."""
+    d, floor = int(rng.choice(s["minutes"])), rng.random() < 0.5
+    v = _target(day.v_med, day.v_mad, s["volume_z"][ev.level], cfg["max_multiple"]) - np.exp(day.v_med)
+    t, q, b = _ramp(day, ev, ev.start + np.arange(d), np.ones(d), v / np.exp(day.v_med - day.n_med), v, np.full(d, 1 - s["one_sided"] if floor else s["one_sided"]), rng)
+    at = np.arange(0, d + 0.25, 0.25)                                            # sellers hit the floor, buyers the ceiling
+    real = np.log(day.price_at(((ev.start + at) * MIN).astype(np.int64)) / day.price_at(ev.start * MIN))
+    return t, q, b, list(zip(at, -s["held"] * real)), d
+
+
+FAMILIES = {"F1_pump_dump": _pump, "F2_wash": _wash, "F3_rush_burst": _burst, "F4_sweep": _sweep, "F5_contextual": _contextual, "F6_drift": _drift, FAKE_BREAKOUT: _fake_breakout,
+            "F9_marking_close": _marking_close, "F10_floor_ceiling": _floor_ceiling}
 
 
 def infer_lot(qty):
@@ -261,7 +281,16 @@ def _start_near_level(day, row, spec, cfg):
     return int(starts[np.nanargmin(far)])
 
 
-START = {"F5_contextual": _quiet_start, FAKE_BREAKOUT: _start_near_level}         # families that choose their own place
+def _before_the_hour(day, row, spec, cfg):
+    """F9 ends exactly at a full hour: the one nearest to its planned place, inside its own slot."""
+    slot = (1440 - cfg["first_minute"]) // cfg["events_per_day"]
+    lo, d = cfg["first_minute"] + (row.start_minute - cfg["first_minute"]) // slot * slot, int(np.random.default_rng([*row.seed, 1]).choice(spec["minutes"]))
+    hours = np.arange(0, 1440, 60)
+    hours = hours[(hours - d >= lo) & (hours + spec["fade_minutes"] <= lo + slot - cfg["min_gap_minutes"] + 10)]
+    return int(hours[np.argmin(np.abs(hours - row.start_minute))]) - d
+
+
+START = {"F9_marking_close": _before_the_hour, "F5_contextual": _quiet_start, FAKE_BREAKOUT: _start_near_level}         # families that choose their own place
 
 
 def inject(trades, date, symbol, plan, pump_model=None):
@@ -270,7 +299,7 @@ def inject(trades, date, symbol, plan, pump_model=None):
     tick = cfg["tick"] if symbol in cfg["lot"] else 1e-8           # altcoins are priced in BTC
     shift = np.zeros(len(day.t))
     new, table = [], []
-    families = {**cfg["families"], FAKE_BREAKOUT: config.load("fake_breakout")["family"]}
+    families = {**cfg["families"], FAKE_BREAKOUT: config.load("fake_breakout")["family"], **config.load("december")["families"]}
     for row in plan.itertuples():
         spec, rng = families[row.family], np.random.default_rng(row.seed)
         start = START[row.family](day, row, spec, cfg) if row.family in START else row.start_minute

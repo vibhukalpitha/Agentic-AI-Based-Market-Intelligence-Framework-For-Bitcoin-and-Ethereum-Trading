@@ -67,6 +67,14 @@ class Distance:
             parts[f] = (rows, event, g, held)
         return cls(parts)
 
+    def save(self, file):
+        np.savez(file, **{f"{f}_{n}": v for f, part in self.parts.items() for n, v in zip(("rows", "event", "fold", "held"), part)})
+
+    @classmethod
+    def load(cls, file):
+        with np.load(file) as x:
+            return cls({f: tuple(x[f"{f}_{n}"] for n in ("rows", "event", "fold", "held")) for f in sorted({k.rsplit("_", 1)[0] for k in x.files})})
+
     def p_value(self, x, family):
         """How usual is the distance of each row to the events of its family? Small = unlike them."""
         out, c = np.zeros(len(x)), config.load("version2")["names"]

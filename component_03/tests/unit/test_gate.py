@@ -101,3 +101,11 @@ def test_the_floor_of_the_author_is_kept():
     row = lambda a, named, refused: {"alpha": a, "right_of_named": 0.95, "named_and_right": named, "refused": refused}
     rows = [row(1, 0.9, 0.37), row(2, 0.81, 0.55), row(3, 0.82, 0.56), row(4, 0.6, 0.9)]
     assert version2.names_at_floor(rows, 0.8)["alpha"] == 2 and version2.names_at_floor(rows, 0.5)["alpha"] == 4 and version2.names_at_floor(rows, 0.95) is None
+
+
+def test_a_stored_distance_gives_the_same_answer(tmp_path):
+    x, t = moments(30, 0)
+    d = gate.Distance.fit(x, t)
+    d.save(tmp_path / "d.npz")
+    family = t["family"].to_numpy(object)
+    assert np.array_equal(gate.Distance.load(tmp_path / "d.npz").p_value(x, family), d.p_value(x, family))

@@ -170,9 +170,9 @@ def past_scores(symbol):
     return pd.concat(parts, ignore_index=True).drop_duplicates("ts_utc").sort_values("ts_utc", ignore_index=True)
 
 
-def planted_states(planted):
+def planted_states(planted, real=None):
     """Every planted day that can be judged: (coin, date, its table, p-values, states)."""
-    week, levels, real = config.load("scoring")["reference_days"] * 1440, integrity.active()["levels"], {s: past_scores(s) for s in config.load("data")["symbols"]}
+    week, levels, real = config.load("scoring")["reference_days"] * 1440, integrity.active()["levels"], real or {s: past_scores(s) for s in config.load("data")["symbols"]}
     for (symbol, date), d in planted.days.items():
         t, start = real[symbol], pd.Timestamp(date, tz="UTC")
         at = np.searchsorted(t["ts_utc"], start)

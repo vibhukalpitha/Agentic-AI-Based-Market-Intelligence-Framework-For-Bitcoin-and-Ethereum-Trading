@@ -92,11 +92,11 @@ def fit(windows, t, leave_out=None):
 
 
 # ------------------------------------------------------------------ what it is asked
-def alerts_on_events(planted):
+def alerts_on_events(planted, real=None):
     """One row per alert that touches a planted event: its asked minute and the true family."""
     gap, grace = config.load("scoring")["episode_gap_minutes"], config.load("models")["evaluation"]["grace_minutes"]
     w, rows, events = [], [], planted.events
-    for symbol, date, d, p, state in planted_states(planted):
+    for symbol, date, d, p, state in planted_states(planted, real):
         mine = events[(events["symbol"] == symbol) & (events["date"] == date)]
         for a, b in integrity.episodes(state == "ALERT", gap):
             hit = mine[(mine["start_minute"] <= b) & (mine["end_minute"] + grace > a)]

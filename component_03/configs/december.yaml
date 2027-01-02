@@ -1,0 +1,19 @@
+status: frozen          # frozen 2027-01-02 with protocol N2, section 4, before any minute of December 2026 was scored
+seed: 20270102
+versions: [A, B]
+first: "2026-12-02"     # one day of embargo after the last day of the models
+last: "2026-12-31"
+days: {new: 10, known: 10}      # per coin; every coin-day carries either the two new patterns or the six known ones
+events_per_day: 8
+families:               # Regulation (EU) 2016/522, Annex II, section 1; the sizes are design choices
+  F9_marking_close:     # one-sided trading just before a full hour, to move the price that is used there
+    minutes: [3, 5, 10]
+    volume_z: {weak: 1.0, medium: 2.0, strong: 3.0}
+    price_z: {weak: 3.0, medium: 6.0, strong: 10.0}
+    one_sided: 0.9
+    fade_minutes: 10
+  F10_floor_ceiling:    # somebody absorbs all trades of one side, the price does not pass a level
+    minutes: [15, 30, 45]
+    volume_z: {weak: 1.0, medium: 2.0, strong: 3.0}
+    one_sided: 0.9
+    held: 0.9           # part of the real movement from the first price that is taken away
