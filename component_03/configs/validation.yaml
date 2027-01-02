@@ -1,4 +1,4 @@
-status: proposal        # protocol V2 is final but waits for version 2 (protocol N2); set to frozen before the opening
+status: frozen          # 2027-01-02 with protocol V2, after version 2 (protocol N2) was tried and not released; before any pump from 2020 onward was used
 pumps:
   budget_per_day: 2                     # false episodes per coin-day, as everywhere
   budget_against_price_only: 0.2        # H-V2; chosen by the rule of repair round 1, A (configs/rehearsal.yaml)

@@ -31,7 +31,7 @@ The Integrity Score already finds all 52 pumps of 2019, so recall cannot be impr
 2. Repair 3, 3a and 3b on those pumps. At most two rounds, each written down before it runs. **Round 1 done 2026-12-29** (`protocols/V2_real_pumps.md`); no second round is planned.
 3. Alerts per month: **done 2026-12-30, nothing is changed** (`protocols/H7_alerts_per_month.md`). The change of models is not the reason; the excess sits on a few days.
 4. Event lists and protocol V2: **done 2026-12-30, the protocol is final.** On 45 pumps of 2019 that nobody had used the score finds 0.911, price only 0.600 (`results/S6_lists_2019.md`). The two new lists missed their rule and are judged apart.
-4b. Version 2 of the ALERT level and of the names, asked for by the author on 2027-01-02: chosen on DEV and CAL (`colab/s8_version2.py`), then tested once on December 2026 (`protocols/N2_version2.md`). The level failed twice on DEV, version 1 stays. The names go on to December (`colab/s8_december.py`): the author chose their setting on 2027-01-02.
+4b. Version 2 of the ALERT level and of the names, asked for by the author on 2027-01-02: chosen on DEV and CAL (`colab/s8_version2.py`), then tested once on December 2026 (`protocols/N2_version2.md`). The level failed twice on DEV, version 1 stays. The names go on to December (`colab/s8_december.py`). **Done 2027-01-02:** the new patterns are found (0.912), the names of version 2 failed, version 1 stays in both parts (`results/S8_december_2026.md`).
 5. The author opens the hold-out once.
 6. BTC and ETH: December 2026 as untouched real days, the news minutes, and the SEC case.
 

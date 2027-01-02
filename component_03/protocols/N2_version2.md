@@ -88,3 +88,6 @@ The 85% row is version 1 (same trees, same alpha) plus the distance check. Sweep
 - Each coin's week before December is scored by the same model version, as it would be live. Recall at 2 false episodes per symbol-day uses the untouched minutes of December; the simple rules are the four of the main TEST and the best of them is taken after the fact, which favours the rules.
 - F9 chooses its own start so that it ends at the hour; its price is back after 10 minutes. F10 gives the price back over the usual 60-minute tail.
 - Opened once: a stopped run goes on, another setting is refused (`engine/december.py`).
+
+## Result of December 2026 (2027-01-02, code 94a8690)
+H-N5 **failed** (34% without a name, needed 50%), H-N6 passed (99%), H-S11 passed (+0.844 [+0.750, +0.928]). By the release rule **version 1 of the names stays**; with round 2 version 1 stays in both parts. No further round. All numbers: `results/S8_december_2026.md`.

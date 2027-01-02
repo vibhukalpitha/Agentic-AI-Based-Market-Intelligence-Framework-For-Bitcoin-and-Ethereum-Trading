@@ -1,6 +1,7 @@
 # Protocol V2 and V3: real data (S6)
-**Written to the end on 2026-12-30, on hold since 2027-01-02:** the author first wants version 2 of the ALERT level and of the names (`protocols/N2_version2.md`). Only H-V5 and H-V6 can change by that: they judge the version that is released then, and it is written here before the opening. The rest is final.
-No pump from 2020 onward was downloaded, counted or looked at. They are opened once, when the author says so. Until then `configs/validation.yaml` says `proposal` and the command refuses. Settings: `configs/validation.yaml`, `configs/pump_lists.yaml`.
+**Final on 2026-12-30, frozen on 2027-01-02.** In between the author wanted a version 2 of the ALERT level and of the names (`protocols/N2_version2.md`). Both were tried and neither was released.
+**On trial are therefore:** model version 2026-12-01 with its score, **version 1 of the names** (H-V5) and **version 1 of the ALERT level**, p at most 0.0034, fixed (H-V6). No hypothesis, limit or list was changed since 2026-12-30.
+No pump from 2020 onward was downloaded, counted or looked at. They are opened once, by the author, who starts `colab/s6_open.py`. Settings: `configs/validation.yaml`, `configs/pump_lists.yaml`.
 `python -m c03 validate rehearse` runs the same measurement on the 52 pumps of July to December 2019. They are development data: weaknesses may be found and repaired there, nothing is proven.
 
 ## V2. Real pumps

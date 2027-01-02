@@ -100,6 +100,7 @@
 | 2027-01-02 | The stricter adaptive level failed on DEV (0.569 of the planted events instead of 0.850). One last round with a floor under the level | after a long event the level falls to zero and the system is blind for hours (protocol N2, section 6) |
 | 2027-01-02 | The ALERT level of version 1 stays for good. The level with a floor also failed on DEV (0.700 instead of 0.850); H-S7 is reported as a known weakness and H-L1 is dropped | fewer alerts would cost more found events than the plan allows (protocol N2, round 2) |
 | 2027-01-02 | Names of version 2: the 85% row (version 1 plus the distance check), not the row of the written rule (author) | 89% instead of 83% of the known alerts named and right, for 62% instead of 65% of the unknown ones refused; decided before December was opened |
+| 2027-01-02 | Version 1 of the names stays: version 2 failed H-N5 in December (34% instead of 50%). Protocol V2 is frozen with version 1 of both parts | rule of protocol N2, section 4; the new patterns were found (0.912 against 0.069 of the best simple rule), only their names are weak |
 
 ## Open
 | Question | Needed by |
